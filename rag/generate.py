@@ -1,15 +1,11 @@
 """
 generate.py
 Takes a user question, retrieves relevant chunks (via retrieve.py), and
-calls an LLM through OpenRouter to produce an answer grounded in those
-chunks.
-
-Uses the "openrouter/free" route, which auto-selects a working free
-model on OpenRouter's side, so you don't have to track which specific
-free model is currently available.
+calls a locally hosted Gemma model through Ollama to produce an answer
+grounded in those chunks.
 
 Setup:
-    1. Put OPENROUTER_API_KEY=sk-or-v1-... in a .env file in this folder.
+    1. Start Ollama and make sure Gemma is available: ollama pull gemma3:4b
     2. pip install -r requirements.txt
 
 Usage (as a script, for quick testing):
@@ -31,9 +27,10 @@ from retrieve import retrieve
 
 load_dotenv()
 
-OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY")
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-MODEL = "inclusionai/ling-3.0-flash-sante:free"
+OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+OLLAMA_CHAT_URL = f"{OLLAMA_BASE_URL}/api/chat"
+MODEL = os.environ.get("OLLAMA_MODEL", "gemma3:4b")
+OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "180"))
 
 SYSTEM_PROMPT = (
     "You are directing a psychodrama-style therapeutic role-play session, "
@@ -102,11 +99,6 @@ def answer_question(question: str, history: list[dict] | None = None, top_k: int
     scenario/context established earlier in the conversation -- without
     it, every call is stateless and the roleplay has no continuity.
     """
-    if not OPENROUTER_API_KEY:
-        raise RuntimeError(
-            "OPENROUTER_API_KEY not found. Add it to a .env file in this folder."
-        )
-
     hits = retrieve(question, top_k=top_k)
     context_block = build_context_block(hits)
 
@@ -124,22 +116,37 @@ def answer_question(question: str, history: list[dict] | None = None, top_k: int
         messages.extend(history)
     messages.append({"role": "user", "content": current_user_message})
 
-    response = requests.post(
-        OPENROUTER_URL,
-        headers={
-            "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": MODEL,
-            "messages": messages,
-        },
-        timeout=60,
-    )
-    response.raise_for_status()
-    data = response.json()
+    try:
+        response = requests.post(
+            OLLAMA_CHAT_URL,
+            json={
+                "model": MODEL,
+                "messages": messages,
+                "stream": False,
+            },
+            timeout=OLLAMA_TIMEOUT,
+        )
+        response.raise_for_status()
+    except requests.ConnectionError as exc:
+        raise RuntimeError(
+            f"Cannot connect to the local Ollama server at {OLLAMA_BASE_URL}. "
+            "Start Ollama and try again."
+        ) from exc
+    except requests.Timeout as exc:
+        raise RuntimeError(
+            f"The local model did not respond within {OLLAMA_TIMEOUT} seconds."
+        ) from exc
+    except requests.HTTPError as exc:
+        detail = response.text.strip()
+        raise RuntimeError(
+            f"Ollama returned {response.status_code}: {detail or response.reason}"
+        ) from exc
 
-    answer = data["choices"][0]["message"]["content"]
+    data = response.json()
+    try:
+        answer = data["message"]["content"]
+    except (KeyError, TypeError) as exc:
+        raise RuntimeError("Ollama returned an unexpected response format.") from exc
     return {
         "answer": answer,
         "sources": hits,

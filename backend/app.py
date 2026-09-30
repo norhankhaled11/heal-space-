@@ -2,17 +2,16 @@
 app.py
 Backend for the AI Chat frontend, now grounded in the RAG pipeline.
 Serves index.html/style.css from ../frontend and exposes a /chat
-endpoint that retrieves relevant chunks from the vector DB and asks
-OpenRouter to answer using them (see rag/generate.py).
+endpoint that retrieves relevant chunks from the vector DB and asks a
+locally hosted Gemma model through Ollama (see rag/generate.py).
 
 Setup:
-    1. Put OPENROUTER_API_KEY=sk-or-v1-... in a .env file in this folder.
+    1. Start Ollama and make sure Gemma is available: ollama pull gemma3:4b
     2. pip install -r requirements.txt
     3. python app.py
     4. Open http://localhost:5000 in your browser.
 """
 
-import os
 import sys
 from pathlib import Path
 
@@ -37,9 +36,6 @@ def index():
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    if not os.environ.get("OPENROUTER_API_KEY"):
-        return jsonify({"error": "OPENROUTER_API_KEY not set on the server."}), 500
-
     data = request.get_json(force=True, silent=True) or {}
     user_message = data.get("message", "").strip()
     history = data.get("history", [])
