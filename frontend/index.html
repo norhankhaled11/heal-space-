@@ -1,236 +1,188 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI Chat</title>
 
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css">
-</head>
+    <link rel="stylesheet" href="style.css" />
+  </head>
 
-<body>
-
+  <body>
     <main class="app">
+      <section class="chat-card">
+        <!-- Header -->
+        <header class="topbar">
+          <div class="brand">
+            <div class="brand-icon">✦</div>
 
-        <section class="chat-card">
+            <div>
+              <h1>AI Chat</h1>
 
-            <!-- Header -->
-            <header class="topbar">
-
-                <div class="brand">
-
-                    <div class="brand-icon">
-                        ✦
-                    </div>
-
-                    <div>
-                        <h1>AI Chat</h1>
-
-                        <span class="status">
-                            <span></span>
-                            Online
-                        </span>
-                    </div>
-
-                </div>
-
-                <button class="icon-btn" title="New chat" onclick="newChat()">
-                    ＋
-                </button>
-
-            </header>
-
-
-            <!-- Chat Messages -->
-            <div class="messages" id="messages">
-
-                <div class="welcome">
-
-                    <div class="welcome-icon">
-                        ✦
-                    </div>
-
-                    <h2>Good evening!</h2>
-
-                    <p>
-                        How can I help you today?
-                    </p>
-
-                </div>
-
+              <span class="status">
+                <span></span>
+                Online
+              </span>
             </div>
+          </div>
 
+          <button class="icon-btn" title="New chat" onclick="newChat()">
+            ＋
+          </button>
+        </header>
 
-            <!-- Input Area -->
-            <div class="input-area">
+        <!-- Chat Messages -->
+        <div class="messages" id="messages">
+          <div class="welcome">
+            <div class="welcome-icon">✦</div>
 
-                <div class="input-row">
+            <h2>Good evening!</h2>
 
-                    <textarea id="messageInput" rows="1" placeholder="Message AI Chat..." onkeydown="handleKey(event)">
-                    </textarea>
+            <p>How can I help you today?</p>
+          </div>
+        </div>
 
-                    <button class="send-btn" onclick="sendMessage()" title="Send">
+        <!-- Input Area -->
+        <div class="input-area">
+          <div class="input-row">
+            <textarea
+              id="messageInput"
+              rows="1"
+              placeholder="Message AI Chat..."
+              onkeydown="handleKey(event)"
+            >
+            </textarea>
 
-                        <span>↑</span>
+            <button class="send-btn" onclick="sendMessage()" title="Send">
+              <span>↑</span>
+            </button>
+          </div>
 
-                    </button>
-
-                </div>
-
-                <div class="input-footer">
-                    Press Enter to send · Shift + Enter for a new line
-                </div>
-
-            </div>
-
-        </section>
-
+          <div class="input-footer">
+            Press Enter to send · Shift + Enter for a new line
+          </div>
+        </div>
+      </section>
     </main>
 
-
     <script>
+      const input = document.getElementById("messageInput");
 
-        const input =
-            document.getElementById("messageInput");
+      const messages = document.getElementById("messages");
 
-        const messages =
-            document.getElementById("messages");
+      // keeps the running conversation so the backend can send it as
+      // context to the model -- without this, every message would be
+      // treated as the start of a brand new session
+      let conversationHistory = [];
 
-        // keeps the running conversation so the backend can send it as
-        // context to the model -- without this, every message would be
-        // treated as the start of a brand new session
-        let conversationHistory = [];
+      /*
+       * Send message when Enter is pressed.
+       * Shift + Enter creates a new line.
+       */
+      function handleKey(event) {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
 
+          sendMessage();
+        }
+      }
 
-        /*
-         * Send message when Enter is pressed.
-         * Shift + Enter creates a new line.
-         */
-        function handleKey(event) {
+      /*
+       * Send a message and get a real reply from the backend.
+       */
+      async function sendMessage() {
+        const text = input.value.trim();
 
-            if (
-                event.key === "Enter" &&
-                !event.shiftKey
-            ) {
+        if (!text) return;
 
-                event.preventDefault();
+        // Remove welcome message
+        const welcome = document.querySelector(".welcome");
 
-                sendMessage();
-            }
+        if (welcome) {
+          welcome.remove();
         }
 
+        // Add user's message
+        addMessage(text, "user");
 
-        /*
-         * Send a message and get a real reply from the backend.
-         */
-        async function sendMessage() {
+        // Clear input
+        input.value = "";
 
-            const text =
-                input.value.trim();
+        // Show a placeholder bubble while we wait for the backend
+        const thinkingBubble = addMessage("Thinking...", "bot");
 
-            if (!text) return;
+        try {
+          const response = await fetch("/chat", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              message: text,
+              history: conversationHistory,
+            }),
+          });
 
+          const data = await response.json();
 
-            // Remove welcome message
-            const welcome =
-                document.querySelector(".welcome");
+          if (!response.ok) {
+            throw new Error(data.error || `Server error: ${response.status}`);
+          }
 
-            if (welcome) {
-                welcome.remove();
-            }
+          thinkingBubble.querySelector(".bubble").textContent = data.reply;
 
+          // remember this exchange for future turns
+          conversationHistory.push({ role: "user", content: text });
+          conversationHistory.push({ role: "assistant", content: data.reply });
 
-            // Add user's message
-            addMessage(text, "user");
+          // Play the spoken reply, if one was generated
+          if (data.audio_url) {
+            const audio = new Audio(data.audio_url);
+            audio
+              .play()
+              .catch((err) => console.warn("Audio autoplay blocked:", err));
+          }
+        } catch (err) {
+          console.error(err);
 
-
-            // Clear input
-            input.value = "";
-
-
-            // Show a placeholder bubble while we wait for the backend
-            const thinkingBubble = addMessage("Thinking...", "bot");
-
-
-            try {
-
-                const response = await fetch("/chat", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        message: text,
-                        history: conversationHistory
-                    })
-                });
-
-                const data = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(data.error || `Server error: ${response.status}`);
-                }
-
-                thinkingBubble.querySelector(".bubble").textContent = data.reply;
-
-                // remember this exchange for future turns
-                conversationHistory.push({ role: "user", content: text });
-                conversationHistory.push({ role: "assistant", content: data.reply });
-
-            } catch (err) {
-
-                console.error(err);
-
-                thinkingBubble.querySelector(".bubble").textContent =
-                    `Something went wrong: ${err.message}`;
-            }
-
-
-            messages.scrollTop = messages.scrollHeight;
+          thinkingBubble.querySelector(".bubble").textContent =
+            `Something went wrong: ${err.message}`;
         }
 
+        messages.scrollTop = messages.scrollHeight;
+      }
 
-        /*
-         * Add a message to the chat. Returns the created element so
-         * callers can update it later (used for the "Thinking..." bubble).
-         */
-        function addMessage(text, type) {
+      /*
+       * Add a message to the chat. Returns the created element so
+       * callers can update it later (used for the "Thinking..." bubble).
+       */
+      function addMessage(text, type) {
+        const message = document.createElement("div");
 
-            const message =
-                document.createElement("div");
+        message.className = `message ${type}`;
 
-            message.className =
-                `message ${type}`;
-
-
-            message.innerHTML = `
+        message.innerHTML = `
                 <div class="bubble">
                     ${escapeHtml(text)}
                 </div>
             `;
 
+        messages.appendChild(message);
 
-            messages.appendChild(message);
+        // Automatically scroll to newest message
+        messages.scrollTop = messages.scrollHeight;
 
+        return message;
+      }
 
-            // Automatically scroll to newest message
-            messages.scrollTop =
-                messages.scrollHeight;
+      /*
+       * Start a new chat.
+       */
+      function newChat() {
+        conversationHistory = [];
 
-            return message;
-        }
-
-
-        /*
-         * Start a new chat.
-         */
-        function newChat() {
-
-            conversationHistory = [];
-
-            messages.innerHTML = `
+        messages.innerHTML = `
 
                 <div class="welcome">
 
@@ -248,25 +200,19 @@
 
             `;
 
-            input.focus();
-        }
+        input.focus();
+      }
 
+      /*
+       * Prevent HTML injection.
+       */
+      function escapeHtml(text) {
+        const div = document.createElement("div");
 
-        /*
-         * Prevent HTML injection.
-         */
-        function escapeHtml(text) {
+        div.textContent = text;
 
-            const div =
-                document.createElement("div");
-
-            div.textContent = text;
-
-            return div.innerHTML;
-        }
-
+        return div.innerHTML;
+      }
     </script>
-
-</body>
-
+  </body>
 </html>

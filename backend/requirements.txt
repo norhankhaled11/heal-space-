@@ -3,3 +3,5 @@ requests
 python-dotenv
 qdrant-client
 sentence-transformers
+chatterbox-tts
+torchaudio
