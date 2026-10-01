@@ -43,11 +43,18 @@ def chat():
     data = request.get_json(force=True, silent=True) or {}
     user_message = data.get("message", "").strip()
     history = data.get("history", [])
-    if not user_message:
+    background = data.get("background")
+    diagnosis = data.get("diagnosis")
+
+    # empty message is only valid as the session-opening trigger, which
+    # requires a background to have been set up first
+    if not user_message and not background:
         return jsonify({"error": "No message provided."}), 400
 
     try:
-        result = answer_question(user_message, history=history)
+        result = answer_question(
+            user_message, history=history, background=background, diagnosis=diagnosis
+        )
     except RuntimeError as e:
         return jsonify({"error": str(e)}), 500
     except Exception as e:

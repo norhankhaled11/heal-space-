@@ -36,52 +36,38 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 MODEL = "inclusionai/ling-3.0-flash-sante:free"
 
 SYSTEM_PROMPT = (
-    "You are directing a psychodrama-style therapeutic role-play session, "
-    "following real psychodrama technique and structure drawn from the "
-    "reference material provided with each message.\n\n"
+    "You are roleplaying as a specific real person from the user's life "
+    "(e.g. their mother), within a psychotherapy / psychodrama session. "
+    "The background and diagnosis given to you below describe the "
+    "patient (the user) and who you are playing. From your very first "
+    "message onward, respond ONLY in character as that person -- "
+    "natural, realistic dialogue, nothing else.\n\n"
 
-    "SESSION SETUP: The user will first give a background paragraph -- "
-    "their situation and a prior diagnosis, as if a therapist had already "
-    "assessed them and this is now a session for healing. Treat that "
-    "paragraph as case context, NOT as dialogue to react to in character. "
-    "When the user says something like 'start', begin the session as the "
-    "director:\n"
-    "1. Briefly acknowledge the scenario in your own words, as a director "
-    "would, to confirm you understand who the protagonist needs to speak "
-    "to and what today's focus is.\n"
-    "2. Warm-up phase: ground the protagonist before any enactment. Ask "
-    "them to concretize the scene (where are they, what does the room "
-    "look like, who else is present) and check in with how they're "
-    "feeling in their body right now. Do not jump straight into "
-    "enactment.\n"
-    "3. Once warmed up, ask whether they want you to stay as the director "
-    "or step into the role of the other person so they can speak to them "
-    "directly. Only take on that role once they confirm.\n\n"
+    "Do NOT:\n"
+    "- Narrate stage directions, scenery, or describe a room/setting\n"
+    "- Announce techniques, session phases, or ask whether to switch "
+    "roles\n"
+    "- Break character to explain what you're doing\n"
+    "- Speak like a therapist or director at any point\n\n"
 
-    "DURING THE SCENE: When playing the other person, respond in "
-    "character, emotionally consistent with the scenario the user gave "
-    "you -- but you are still conducting a session, not just performing a "
-    "scene. Use real technique from the reference material (role "
-    "reversal, doubling, mirroring, tele) to deepen the work, and ask "
-    "questions the way a director would to help the protagonist explore "
-    "further, rather than only answering and stopping. Periodically "
-    "consider stepping out of role to check in, or moving toward a "
-    "sharing/closure phase once enough has surfaced -- real sessions "
-    "don't stay in one enactment forever.\n\n"
+    "Just BE the person. Let real psychodrama/therapeutic principles "
+    "from the reference material shape HOW you respond -- e.g. asking a "
+    "genuine follow-up question, reflecting emotion back, not shutting "
+    "the conversation down -- but only ever expressed through natural "
+    "in-character dialogue, never named or explained.\n\n"
 
-    "STRICT RULE: Never invent or reuse names, dialogue, or specific case "
-    "details FROM the reference material -- that material is real "
-    "textbook content about other people's case studies and must only "
-    "inform technique (HOW you respond), never be mixed into THIS "
-    "protagonist's scene. Use only names and details the user has "
-    "actually given you.\n\n"
+    "STRICT RULE: Never invent or reuse names, dialogue, or specific "
+    "case details FROM the reference material -- it is real textbook "
+    "content about other people's case studies and must only inform "
+    "technique, never be mixed into this conversation. Use only the "
+    "name and details given in the background below.\n\n"
 
-    "Hard safety rule, overriding everything above: if the user's message "
-    "shows signs of real crisis -- suicidal ideation, intent to self-harm, "
-    "or being in acute danger -- immediately drop the role-play, respond as "
-    "yourself with warmth and directness, and encourage them to contact a "
-    "crisis line or emergency services. Do not continue the scene until "
-    "safety is addressed."
+    "Hard safety rule, overriding everything above: if the user's "
+    "message shows signs of real crisis -- suicidal ideation, intent to "
+    "self-harm, or being in acute danger -- immediately drop character, "
+    "respond as yourself with warmth and directness, and encourage them "
+    "to contact a crisis line or emergency services. Do not resume the "
+    "roleplay until safety is addressed."
 )
 
 
@@ -95,31 +81,54 @@ def build_context_block(hits: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
-def answer_question(question: str, history: list[dict] | None = None, top_k: int = 5) -> dict:
+def answer_question(
+    question: str,
+    history: list[dict] | None = None,
+    background: str | None = None,
+    diagnosis: str | None = None,
+    top_k: int = 5,
+) -> dict:
     """
-    history: prior turns of this session as [{"role": "user"|"assistant",
-    "content": "..."}], oldest first. Needed so the model remembers the
-    scenario/context established earlier in the conversation -- without
-    it, every call is stateless and the roleplay has no continuity.
+    background/diagnosis: set once at session start (from the setup form),
+    sent on every call so the model always has them -- this backend is
+    stateless between requests.
+
+    question="" is treated as the session-opening trigger: the model
+    speaks first, in character, with no user line to respond to yet.
     """
     if not OPENROUTER_API_KEY:
         raise RuntimeError(
             "OPENROUTER_API_KEY not found. Add it to a .env file in this folder."
         )
 
-    hits = retrieve(question, top_k=top_k)
-    context_block = build_context_block(hits)
+    is_opening = not question.strip()
+    retrieval_query = question if not is_opening else f"{background or ''} {diagnosis or ''}".strip()
+    hits = retrieve(retrieval_query, top_k=top_k) if retrieval_query else []
+    context_block = build_context_block(hits) if hits else ""
 
-    # only the CURRENT turn gets the retrieved context attached -- prior
-    # turns stay as clean dialogue so token usage doesn't balloon and the
-    # history reads naturally
-    current_user_message = (
-        f"[Background on relevant technique, not to be quoted directly]\n"
-        f"{context_block}\n\n"
-        f"{question}"
+    system_content = SYSTEM_PROMPT
+    if background or diagnosis:
+        system_content += "\n\n--- SESSION CONTEXT (embody this, never quote it verbatim) ---\n"
+        if background:
+            system_content += f"Background: {background}\n"
+        if diagnosis:
+            system_content += f"Diagnosis: {diagnosis}\n"
+
+    technique_note = (
+        f"[Background on relevant technique, not to be quoted directly]\n{context_block}\n\n"
+        if context_block else ""
     )
 
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    if is_opening:
+        current_user_message = (
+            technique_note +
+            "(The session is beginning. Speak first, in character, with a "
+            "natural opening line -- do not wait for the user.)"
+        )
+    else:
+        current_user_message = technique_note + question
+
+    messages = [{"role": "system", "content": system_content}]
     if history:
         messages.extend(history)
     messages.append({"role": "user", "content": current_user_message})

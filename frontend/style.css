@@ -609,3 +609,118 @@ textarea::placeholder {
     }
 
 }
+
+/* =========================
+   Setup Form (index.html)
+========================= */
+
+.setup-form {
+
+    padding: 28px 30px;
+
+    display: flex;
+
+    flex-direction: column;
+
+    gap: 20px;
+
+    overflow-y: auto;
+}
+
+
+.field {
+
+    display: flex;
+
+    flex-direction: column;
+
+    gap: 8px;
+}
+
+
+.field label {
+
+    font-size: 13px;
+
+    font-weight: 600;
+
+    color: var(--text);
+}
+
+
+.field textarea {
+
+    resize: vertical;
+
+    min-height: 80px;
+
+    padding: 12px 14px;
+
+    border: 1px solid #dfe4ec;
+
+    border-radius: 14px;
+
+    background: #fafbfc;
+
+    color: var(--text);
+
+    font: inherit;
+
+    font-size: 14px;
+
+    outline: none;
+
+    transition: 0.2s ease;
+}
+
+
+.field textarea:focus {
+
+    border-color: #aeb7fa;
+
+    box-shadow:
+        0 0 0 4px rgba(109, 125, 245, 0.08);
+
+    background: white;
+}
+
+
+.field textarea::placeholder {
+
+    color: #a0a9b7;
+}
+
+
+.start-btn {
+
+    align-self: flex-start;
+
+    padding: 12px 28px;
+
+    border: none;
+
+    border-radius: 14px;
+
+    color: white;
+
+    background: var(--primary);
+
+    font-size: 14px;
+
+    font-weight: 600;
+
+    cursor: pointer;
+
+    box-shadow:
+        0 7px 15px rgba(109, 125, 245, 0.22);
+
+    transition: 0.2s ease;
+}
+
+
+.start-btn:hover {
+
+    transform: translateY(-1px);
+
+    filter: brightness(1.04);
+}
