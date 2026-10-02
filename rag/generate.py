@@ -1,15 +1,11 @@
 """
 generate.py
 Takes a user question, retrieves relevant chunks (via retrieve.py), and
-calls an LLM through OpenRouter to produce an answer grounded in those
-chunks.
-
-Uses the "openrouter/free" route, which auto-selects a working free
-model on OpenRouter's side, so you don't have to track which specific
-free model is currently available.
+calls a local Gemma model through Ollama to produce an answer grounded
+in those chunks.
 
 Setup:
-    1. Put OPENROUTER_API_KEY=sk-or-v1-... in a .env file in this folder.
+    1. Start Ollama and make sure Gemma is installed: ollama pull gemma3:4b
     2. pip install -r requirements.txt
 
 Usage (as a script, for quick testing):
@@ -31,9 +27,12 @@ from retrieve import retrieve
 
 load_dotenv()
 
-OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY")
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-MODEL = "inclusionai/ling-3.0-flash-sante:free"
+OLLAMA_BASE_URL = os.environ.get(
+    "OLLAMA_BASE_URL",
+    os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
+).rstrip("/")
+OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "180"))
+MODEL = os.environ.get("OLLAMA_MODEL", "gemma3:4b")
 
 SYSTEM_PROMPT = (
     "You are roleplaying as a specific real person from the user's life "
@@ -96,11 +95,6 @@ def answer_question(
     question="" is treated as the session-opening trigger: the model
     speaks first, in character, with no user line to respond to yet.
     """
-    if not OPENROUTER_API_KEY:
-        raise RuntimeError(
-            "OPENROUTER_API_KEY not found. Add it to a .env file in this folder."
-        )
-
     is_opening = not question.strip()
     retrieval_query = question if not is_opening else f"{background or ''} {diagnosis or ''}".strip()
     hits = retrieve(retrieval_query, top_k=top_k) if retrieval_query else []
@@ -133,22 +127,30 @@ def answer_question(
         messages.extend(history)
     messages.append({"role": "user", "content": current_user_message})
 
-    response = requests.post(
-        OPENROUTER_URL,
-        headers={
-            "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": MODEL,
-            "messages": messages,
-        },
-        timeout=60,
-    )
-    response.raise_for_status()
+    try:
+        response = requests.post(
+            f"{OLLAMA_BASE_URL}/api/chat",
+            json={
+                "model": MODEL,
+                "messages": messages,
+                "stream": False,
+            },
+            timeout=OLLAMA_TIMEOUT,
+        )
+        response.raise_for_status()
+    except requests.ConnectionError as exc:
+        raise RuntimeError(
+            f"Cannot connect to Ollama at {OLLAMA_BASE_URL}. Start Ollama and try again."
+        ) from exc
+    except requests.HTTPError as exc:
+        detail = response.text.strip()
+        raise RuntimeError(
+            f"Ollama request failed ({response.status_code}): {detail}"
+        ) from exc
+
     data = response.json()
 
-    answer = data["choices"][0]["message"]["content"]
+    answer = data["message"]["content"]
     return {
         "answer": answer,
         "sources": hits,
