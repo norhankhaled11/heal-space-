@@ -53,10 +53,10 @@
 
                 <div class="input-row">
 
-                    <textarea id="messageInput" rows="1" placeholder="Message AI Chat..." onkeydown="handleKey(event)">
+                    <textarea id="messageInput" rows="1" placeholder="Start the conversation..." onkeydown="handleKey(event)">
                     </textarea>
 
-                    <button class="send-btn" onclick="sendMessage()" title="Send">
+                    <button class="send-btn" id="sendButton" onclick="sendMessage()" title="Send">
 
                         <span>↑</span>
 
@@ -83,15 +83,20 @@
         const messages =
             document.getElementById("messages");
 
+        const sendButton =
+            document.getElementById("sendButton");
+
         const background = sessionStorage.getItem("background");
         const diagnosis = sessionStorage.getItem("diagnosis");
+        const roleToPlay = sessionStorage.getItem("roleToPlay");
 
         // no setup done -- send them back to fill out the form first
-        if (!background) {
+        if (!background || !roleToPlay) {
             window.location.href = "index.html";
         }
 
         let conversationHistory = [];
+        let requestInProgress = false;
 
 
         function handleKey(event) {
@@ -113,6 +118,8 @@
          */
         async function sendMessage() {
 
+            if (requestInProgress) return;
+
             const text =
                 input.value.trim();
 
@@ -132,6 +139,12 @@
          */
         async function requestReply(userText) {
 
+            if (requestInProgress) return;
+
+            requestInProgress = true;
+            input.disabled = true;
+            sendButton.disabled = true;
+
             const thinkingBubble = addMessage("...", "bot");
 
             try {
@@ -145,7 +158,8 @@
                         message: userText,
                         history: conversationHistory,
                         background: background,
-                        diagnosis: diagnosis
+                        diagnosis: diagnosis,
+                        role_to_play: roleToPlay
                     })
                 });
 
@@ -168,6 +182,11 @@
 
                 thinkingBubble.querySelector(".bubble").textContent =
                     `Something went wrong: ${err.message}`;
+            } finally {
+                requestInProgress = false;
+                input.disabled = false;
+                sendButton.disabled = false;
+                input.focus();
             }
 
             messages.scrollTop = messages.scrollHeight;
@@ -203,6 +222,7 @@
 
             sessionStorage.removeItem("background");
             sessionStorage.removeItem("diagnosis");
+            sessionStorage.removeItem("roleToPlay");
 
             window.location.href = "index.html";
         }
@@ -219,10 +239,9 @@
         }
 
 
-        // kick off the session automatically -- the other person speaks first
-        if (background) {
-            requestReply("");
-        }
+        // Let the patient speak first. With no real message to react to, a small
+        // local model tends to invent a scene or fall back to therapist language.
+        input.focus();
 
     </script>
 

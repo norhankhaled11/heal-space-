@@ -3,11 +3,11 @@ app.py
 Backend for the AI Chat frontend, now grounded in the RAG pipeline.
 Serves index.html/style.css from ../frontend and exposes a /chat
 endpoint that retrieves relevant chunks from the vector DB and asks
-the local Gemma model through Ollama to answer using them (see
+the local Qwen model through Ollama to answer using them (see
 rag/generate.py).
 
 Setup:
-    1. Start Ollama and make sure Gemma is installed: ollama pull gemma3:4b
+    1. Start Ollama and make sure Qwen is installed: ollama pull qwen2.5:7b
     2. pip install -r requirements.txt
     3. python app.py
     4. Open http://localhost:5000 in your browser.
@@ -42,15 +42,20 @@ def chat():
     history = data.get("history", [])
     background = data.get("background")
     diagnosis = data.get("diagnosis")
+    role_to_play = (data.get("role_to_play") or "").strip()
 
-    # empty message is only valid as the session-opening trigger, which
-    # requires a background to have been set up first
-    if not user_message and not background:
+    if not user_message:
         return jsonify({"error": "No message provided."}), 400
+    if not role_to_play:
+        return jsonify({"error": "The person to play is required."}), 400
 
     try:
         result = answer_question(
-            user_message, history=history, background=background, diagnosis=diagnosis
+            user_message,
+            history=history,
+            background=background,
+            diagnosis=diagnosis,
+            role_to_play=role_to_play,
         )
     except RuntimeError as e:
         return jsonify({"error": str(e)}), 500

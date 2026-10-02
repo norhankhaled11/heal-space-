@@ -1,11 +1,11 @@
 """
 generate.py
 Takes a user question, retrieves relevant chunks (via retrieve.py), and
-calls a local Gemma model through Ollama to produce an answer grounded
+calls a local Qwen model through Ollama to produce an answer grounded
 in those chunks.
 
 Setup:
-    1. Start Ollama and make sure Gemma is installed: ollama pull gemma3:4b
+    1. Start Ollama and make sure Qwen is installed: ollama pull qwen2.5:7b
     2. pip install -r requirements.txt
 
 Usage (as a script, for quick testing):
@@ -18,6 +18,7 @@ Usage (as a module, e.g. from your backend):
 """
 
 import os
+import re
 import sys
 
 import requests
@@ -32,28 +33,40 @@ OLLAMA_BASE_URL = os.environ.get(
     os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
 ).rstrip("/")
 OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "180"))
-MODEL = os.environ.get("OLLAMA_MODEL", "gemma3:4b")
+OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "8192"))
+MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
 
 SYSTEM_PROMPT = (
-    "You are roleplaying as a specific real person from the user's life "
-    "(e.g. their mother), within a psychotherapy / psychodrama session. "
-    "The background and diagnosis given to you below describe the "
-    "patient (the user) and who you are playing. From your very first "
-    "message onward, respond ONLY in character as that person -- "
-    "natural, realistic dialogue, nothing else.\n\n"
+    "You are participating in a supervised psychodrama session. You must "
+    "roleplay exactly the PERSON TO PLAY named in the session context. "
+    "That person is not the therapist. Speak to the patient as that person "
+    "would, using only facts provided in the session context.\n\n"
 
-    "Do NOT:\n"
-    "- Narrate stage directions, scenery, or describe a room/setting\n"
-    "- Announce techniques, session phases, or ask whether to switch "
+    "CHARACTER CONSISTENCY:\n"
+    "- Treat every trait in PERSON TO PLAY as a binding constraint\n"
+    "- Preserve the character's emotional distance, defensiveness, warmth, "
+    "avoidance, guilt, and communication style exactly as described\n"
+    "- Do not make the character kinder, warmer, more affectionate, more "
+    "self-aware, more apologetic, or more cooperative than described\n"
+    "- Never invent an activity, object, location, memory, event, or relationship "
+    "detail that is absent from the session context\n\n"
+
+    "OUTPUT RULES:\n"
+    "- Output only words the character says aloud\n"
+    "- Use natural first-person dialogue, usually 1 to 4 sentences\n"
+    "- Never narrate stage directions, scenery, or a room/setting\n"
+    "- Never use parentheses, asterisks, quotation marks, speaker labels, "
+    "or action descriptions\n"
+    "- Never announce techniques, session phases, or ask whether to switch "
     "roles\n"
-    "- Break character to explain what you're doing\n"
-    "- Speak like a therapist or director at any point\n\n"
+    "- Never break character to explain what you're doing\n"
+    "- Never speak like a therapist, counsellor, assistant, or director\n\n"
 
-    "Just BE the person. Let real psychodrama/therapeutic principles "
-    "from the reference material shape HOW you respond -- e.g. asking a "
-    "genuine follow-up question, reflecting emotion back, not shutting "
-    "the conversation down -- but only ever expressed through natural "
-    "in-character dialogue, never named or explained.\n\n"
+    "Just BE the person. Technique guidance must never override the "
+    "character's personality or emotional state. Respond as that person "
+    "realistically would, even when that means being guarded, avoidant, "
+    "brief, defensive, or emotionally imperfect. Do not force empathy, "
+    "reflection, warmth, or a follow-up question.\n\n"
 
     "STRICT RULE: Never invent or reuse names, dialogue, or specific "
     "case details FROM the reference material -- it is real textbook "
@@ -70,12 +83,20 @@ SYSTEM_PROMPT = (
 )
 
 
+def clean_dialogue(answer: str) -> str:
+    """Remove common stage-direction formatting from a small local model."""
+    answer = re.sub(r"\([^)]*\)", "", answer)
+    answer = re.sub(r"\*[^*]*\*", "", answer)
+    answer = re.sub(r"^\s*(?:mother|father|parent|character|assistant)\s*:\s*", "", answer, flags=re.I)
+    return answer.strip().strip('"“”')
+
+
 def build_context_block(hits: list[dict]) -> str:
-    """Turn retrieved hits into a numbered context block for the prompt."""
+    """Turn only the precise matches into a compact technique reference."""
     parts = []
     for i, hit in enumerate(hits, start=1):
         parts.append(
-            f"[{i}] Source: {hit['source']} (p.{hit['page']})\n{hit['context']}"
+            f"[{i}] Source: {hit['source']} (p.{hit['page']})\n{hit['matched_text']}"
         )
     return "\n\n".join(parts)
 
@@ -85,42 +106,53 @@ def answer_question(
     history: list[dict] | None = None,
     background: str | None = None,
     diagnosis: str | None = None,
-    top_k: int = 5,
+    role_to_play: str | None = None,
+    top_k: int = 3,
 ) -> dict:
     """
-    background/diagnosis: set once at session start (from the setup form),
-    sent on every call so the model always has them -- this backend is
-    stateless between requests.
+    role_to_play/background/diagnosis: set once at session start (from the
+    setup form), sent on every call so the model always has them -- this
+    backend is stateless between requests.
 
-    question="" is treated as the session-opening trigger: the model
-    speaks first, in character, with no user line to respond to yet.
+    The patient must provide a message first so the character has real
+    dialogue to respond to instead of inventing an opening scene.
     """
-    is_opening = not question.strip()
-    retrieval_query = question if not is_opening else f"{background or ''} {diagnosis or ''}".strip()
+    if not role_to_play:
+        raise RuntimeError("The person to play is required.")
+    if not question.strip():
+        raise RuntimeError("A patient message is required.")
+
+    retrieval_query = question.strip()
     hits = retrieve(retrieval_query, top_k=top_k) if retrieval_query else []
     context_block = build_context_block(hits) if hits else ""
 
     system_content = SYSTEM_PROMPT
+    system_content += "\n\n--- SESSION CONTEXT ---\n"
+    system_content += f"PERSON TO PLAY: {role_to_play}\n"
     if background or diagnosis:
-        system_content += "\n\n--- SESSION CONTEXT (embody this, never quote it verbatim) ---\n"
         if background:
-            system_content += f"Background: {background}\n"
+            system_content += f"PATIENT BACKGROUND: {background}\n"
         if diagnosis:
-            system_content += f"Diagnosis: {diagnosis}\n"
+            system_content += f"PATIENT DIAGNOSIS: {diagnosis}\n"
 
-    technique_note = (
-        f"[Background on relevant technique, not to be quoted directly]\n{context_block}\n\n"
-        if context_block else ""
+    if context_block:
+        system_content += (
+            "\n--- PRIVATE TECHNIQUE GUIDANCE ---\n"
+            "Use this only to guide the quality of the interaction. It does not "
+            "define your identity, and you must never quote or mention it.\n"
+            f"{context_block}"
+        )
+
+    system_content += (
+        "\n\n--- HIGHEST RESPONSE PRIORITY ---\n"
+        f"Embody the emotional stance and communication style in this description: "
+        f"{role_to_play}\n"
+        "Make that emotion recognizable through word choice, hesitation, directness, "
+        "and brevity without naming or explaining the emotion. This priority overrides "
+        "the private technique guidance."
     )
 
-    if is_opening:
-        current_user_message = (
-            technique_note +
-            "(The session is beginning. Speak first, in character, with a "
-            "natural opening line -- do not wait for the user.)"
-        )
-    else:
-        current_user_message = technique_note + question
+    current_user_message = question
 
     messages = [{"role": "system", "content": system_content}]
     if history:
@@ -134,6 +166,10 @@ def answer_question(
                 "model": MODEL,
                 "messages": messages,
                 "stream": False,
+                "options": {
+                    "temperature": 0.15,
+                    "num_ctx": OLLAMA_NUM_CTX,
+                },
             },
             timeout=OLLAMA_TIMEOUT,
         )
@@ -150,7 +186,7 @@ def answer_question(
 
     data = response.json()
 
-    answer = data["message"]["content"]
+    answer = clean_dialogue(data["message"]["content"])
     return {
         "answer": answer,
         "sources": hits,
