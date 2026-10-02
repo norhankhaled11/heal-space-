@@ -1,250 +1,215 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI Chat</title>
 
     <!-- CSS -->
-    <link rel="stylesheet" href="style.css">
-</head>
+    <link rel="stylesheet" href="style.css" />
+  </head>
 
-<body>
-
+  <body>
     <main class="app">
+      <section class="chat-card">
+        <!-- Header -->
+        <header class="topbar">
+          <div class="brand">
+            <div class="brand-icon">✦</div>
 
-        <section class="chat-card">
+            <div>
+              <h1>AI Chat</h1>
 
-            <!-- Header -->
-            <header class="topbar">
-
-                <div class="brand">
-
-                    <div class="brand-icon">
-                        ✦
-                    </div>
-
-                    <div>
-                        <h1>AI Chat</h1>
-
-                        <span class="status">
-                            <span></span>
-                            Online
-                        </span>
-                    </div>
-
-                </div>
-
-                <button class="icon-btn" title="New chat" onclick="newChat()">
-                    ＋
-                </button>
-
-            </header>
-
-
-            <!-- Chat Messages -->
-            <div class="messages" id="messages">
+              <span class="status">
+                <span></span>
+                Online
+              </span>
             </div>
+          </div>
 
+          <button class="icon-btn" title="New chat" onclick="newChat()">
+            ＋
+          </button>
+        </header>
 
-            <!-- Input Area -->
-            <div class="input-area">
+        <!-- Chat Messages -->
+        <div class="messages" id="messages"></div>
 
-                <div class="input-row">
+        <!-- Input Area -->
+        <div class="input-area">
+          <div class="input-row">
+            <textarea
+              id="messageInput"
+              rows="1"
+              placeholder="Start the conversation..."
+              onkeydown="handleKey(event)"
+            >
+            </textarea>
 
-                    <textarea id="messageInput" rows="1" placeholder="Start the conversation..." onkeydown="handleKey(event)">
-                    </textarea>
+            <button
+              class="send-btn"
+              id="sendButton"
+              onclick="sendMessage()"
+              title="Send"
+            >
+              <span>↑</span>
+            </button>
+          </div>
 
-                    <button class="send-btn" id="sendButton" onclick="sendMessage()" title="Send">
-
-                        <span>↑</span>
-
-                    </button>
-
-                </div>
-
-                <div class="input-footer">
-                    Press Enter to send · Shift + Enter for a new line
-                </div>
-
-            </div>
-
-        </section>
-
+          <div class="input-footer">
+            Press Enter to send · Shift + Enter for a new line
+          </div>
+        </div>
+      </section>
     </main>
 
-
     <script>
+      const input = document.getElementById("messageInput");
 
-        const input =
-            document.getElementById("messageInput");
+      const messages = document.getElementById("messages");
 
-        const messages =
-            document.getElementById("messages");
+      const sendButton = document.getElementById("sendButton");
 
-        const sendButton =
-            document.getElementById("sendButton");
+      const background = sessionStorage.getItem("background");
+      const diagnosis = sessionStorage.getItem("diagnosis");
+      const roleToPlay = sessionStorage.getItem("roleToPlay");
 
-        const background = sessionStorage.getItem("background");
-        const diagnosis = sessionStorage.getItem("diagnosis");
-        const roleToPlay = sessionStorage.getItem("roleToPlay");
+      // no setup done -- send them back to fill out the form first
+      if (!background || !roleToPlay) {
+        window.location.href = "index.html";
+      }
 
-        // no setup done -- send them back to fill out the form first
-        if (!background || !roleToPlay) {
-            window.location.href = "index.html";
+      let conversationHistory = [];
+      let requestInProgress = false;
+
+      function handleKey(event) {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+
+          sendMessage();
+        }
+      }
+
+      /*
+       * Send the user's typed message.
+       */
+      async function sendMessage() {
+        if (requestInProgress) return;
+
+        const text = input.value.trim();
+
+        if (!text) return;
+
+        addMessage(text, "user");
+
+        input.value = "";
+
+        await requestReply(text);
+      }
+
+      /*
+       * Call the backend. userText === "" is the special case used once,
+       * on page load, to make the other person speak first.
+       */
+      async function requestReply(userText) {
+        if (requestInProgress) return;
+
+        requestInProgress = true;
+        input.disabled = true;
+        sendButton.disabled = true;
+
+        const thinkingBubble = addMessage("...", "bot");
+
+        try {
+          const response = await fetch("/chat", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              message: userText,
+              history: conversationHistory,
+              background: background,
+              diagnosis: diagnosis,
+              role_to_play: roleToPlay,
+            }),
+          });
+
+          const data = await response.json();
+
+          if (!response.ok) {
+            throw new Error(data.error || `Server error: ${response.status}`);
+          }
+
+          thinkingBubble.querySelector(".bubble").textContent = data.reply;
+
+          if (userText) {
+            conversationHistory.push({ role: "user", content: userText });
+          }
+          conversationHistory.push({ role: "assistant", content: data.reply });
+
+          // Play the spoken reply, if one was generated
+          if (data.audio_url) {
+            const audio = new Audio(data.audio_url);
+            audio
+              .play()
+              .catch((err) => console.warn("Audio autoplay blocked:", err));
+          }
+        } catch (err) {
+          console.error(err);
+
+          thinkingBubble.querySelector(".bubble").textContent =
+            `Something went wrong: ${err.message}`;
+        } finally {
+          requestInProgress = false;
+          input.disabled = false;
+          sendButton.disabled = false;
+          input.focus();
         }
 
-        let conversationHistory = [];
-        let requestInProgress = false;
+        messages.scrollTop = messages.scrollHeight;
+      }
 
+      /*
+       * Add a message to the chat. Returns the created element so
+       * callers can update it later (used for the "..." placeholder).
+       */
+      function addMessage(text, type) {
+        const message = document.createElement("div");
 
-        function handleKey(event) {
+        message.className = `message ${type}`;
 
-            if (
-                event.key === "Enter" &&
-                !event.shiftKey
-            ) {
+        message.innerHTML = `<div class="bubble">${escapeHtml(text)}</div>`;
 
-                event.preventDefault();
+        messages.appendChild(message);
 
-                sendMessage();
-            }
-        }
+        messages.scrollTop = messages.scrollHeight;
 
+        return message;
+      }
 
-        /*
-         * Send the user's typed message.
-         */
-        async function sendMessage() {
+      /*
+       * Leave this session and set up a new one.
+       */
+      function newChat() {
+        sessionStorage.removeItem("background");
+        sessionStorage.removeItem("diagnosis");
+        sessionStorage.removeItem("roleToPlay");
 
-            if (requestInProgress) return;
+        window.location.href = "index.html";
+      }
 
-            const text =
-                input.value.trim();
+      function escapeHtml(text) {
+        const div = document.createElement("div");
 
-            if (!text) return;
+        div.textContent = text;
 
-            addMessage(text, "user");
+        return div.innerHTML;
+      }
 
-            input.value = "";
-
-            await requestReply(text);
-        }
-
-
-        /*
-         * Call the backend. userText === "" is the special case used once,
-         * on page load, to make the other person speak first.
-         */
-        async function requestReply(userText) {
-
-            if (requestInProgress) return;
-
-            requestInProgress = true;
-            input.disabled = true;
-            sendButton.disabled = true;
-
-            const thinkingBubble = addMessage("...", "bot");
-
-            try {
-
-                const response = await fetch("/chat", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        message: userText,
-                        history: conversationHistory,
-                        background: background,
-                        diagnosis: diagnosis,
-                        role_to_play: roleToPlay
-                    })
-                });
-
-                const data = await response.json();
-
-                if (!response.ok) {
-                    throw new Error(data.error || `Server error: ${response.status}`);
-                }
-
-                thinkingBubble.querySelector(".bubble").textContent = data.reply;
-
-                if (userText) {
-                    conversationHistory.push({ role: "user", content: userText });
-                }
-                conversationHistory.push({ role: "assistant", content: data.reply });
-
-            } catch (err) {
-
-                console.error(err);
-
-                thinkingBubble.querySelector(".bubble").textContent =
-                    `Something went wrong: ${err.message}`;
-            } finally {
-                requestInProgress = false;
-                input.disabled = false;
-                sendButton.disabled = false;
-                input.focus();
-            }
-
-            messages.scrollTop = messages.scrollHeight;
-        }
-
-
-        /*
-         * Add a message to the chat. Returns the created element so
-         * callers can update it later (used for the "..." placeholder).
-         */
-        function addMessage(text, type) {
-
-            const message =
-                document.createElement("div");
-
-            message.className =
-                `message ${type}`;
-
-            message.innerHTML = `<div class="bubble">${escapeHtml(text)}</div>`;
-
-            messages.appendChild(message);
-
-            messages.scrollTop = messages.scrollHeight;
-
-            return message;
-        }
-
-
-        /*
-         * Leave this session and set up a new one.
-         */
-        function newChat() {
-
-            sessionStorage.removeItem("background");
-            sessionStorage.removeItem("diagnosis");
-            sessionStorage.removeItem("roleToPlay");
-
-            window.location.href = "index.html";
-        }
-
-
-        function escapeHtml(text) {
-
-            const div =
-                document.createElement("div");
-
-            div.textContent = text;
-
-            return div.innerHTML;
-        }
-
-
-        // Let the patient speak first. With no real message to react to, a small
-        // local model tends to invent a scene or fall back to therapist language.
-        input.focus();
-
+      // Let the patient speak first. With no real message to react to, a small
+      // local model tends to invent a scene or fall back to therapist language.
+      input.focus();
     </script>
-
-</body>
-
+  </body>
 </html>

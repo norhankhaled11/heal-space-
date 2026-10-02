@@ -4,7 +4,8 @@ Backend for the AI Chat frontend, now grounded in the RAG pipeline.
 Serves index.html/style.css from ../frontend and exposes a /chat
 endpoint that retrieves relevant chunks from the vector DB and asks
 the local Qwen model through Ollama to answer using them (see
-rag/generate.py).
+rag/generate.py). Also generates a spoken reply using Chatterbox
+(see tts.py).
 
 Setup:
     1. Start Ollama and make sure Qwen is installed: ollama pull qwen2.5:7b
@@ -17,14 +18,15 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 
 load_dotenv()
 
-# make rag/ importable so we can reuse its retrieve + generate logic
 RAG_DIR = Path(__file__).parent.parent / "rag"
 sys.path.insert(0, str(RAG_DIR))
 from generate import answer_question  # noqa: E402
+
+from tts import generate_speech  # noqa: E402
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
@@ -33,6 +35,12 @@ app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
 @app.route("/")
 def index():
     return app.send_static_file("index.html")
+
+
+@app.route("/audio/<path:filename>")
+def serve_audio(filename):
+    audio_dir = Path(__file__).parent / "static" / "audio"
+    return send_from_directory(str(audio_dir), filename)
 
 
 @app.route("/chat", methods=["POST"])
@@ -62,8 +70,16 @@ def chat():
     except Exception as e:
         return jsonify({"error": f"Failed to generate answer: {e}"}), 502
 
+    audio_url = None
+    try:
+        audio_filename = generate_speech(result["answer"])
+        audio_url = f"/audio/{audio_filename}"
+    except Exception as e:
+        print(f"TTS generation failed: {e}")
+
     return jsonify({
         "reply": result["answer"],
+        "audio_url": audio_url,
         "sources": [
             {"source": h["source"], "page": h["page"]}
             for h in result["sources"]
@@ -72,4 +88,4 @@ def chat():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(debug=True, port=5000, use_reloader=False)
