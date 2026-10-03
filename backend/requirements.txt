@@ -3,5 +3,6 @@ requests
 python-dotenv
 qdrant-client
 sentence-transformers
-chatterbox-tts #will download the model from huggingface
+chatterbox-tts #will download the model from huggingface  #TTS
 torchaudio # will download the model from huggingface
+faster-whisper  STT

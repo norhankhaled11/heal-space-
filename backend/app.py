@@ -5,7 +5,7 @@ Serves index.html/style.css from ../frontend and exposes a /chat
 endpoint that retrieves relevant chunks from the vector DB and asks
 the local Qwen model through Ollama to answer using them (see
 rag/generate.py). Also generates a spoken reply using Chatterbox
-(see tts.py).
+(see tts.py), and transcribes recorded speech to text (see stt.py).
 
 Setup:
     1. Start Ollama and make sure Qwen is installed: ollama pull qwen2.5:7b
@@ -15,6 +15,8 @@ Setup:
 """
 
 import sys
+import tempfile
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -27,6 +29,7 @@ sys.path.insert(0, str(RAG_DIR))
 from generate import answer_question  # noqa: E402
 
 from tts import generate_speech  # noqa: E402
+from stt import transcribe_audio  # noqa: E402
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
@@ -41,6 +44,27 @@ def index():
 def serve_audio(filename):
     audio_dir = Path(__file__).parent / "static" / "audio"
     return send_from_directory(str(audio_dir), filename)
+
+
+@app.route("/transcribe", methods=["POST"])
+def transcribe():
+    if "audio" not in request.files:
+        return jsonify({"error": "No audio file provided."}), 400
+
+    audio_file = request.files["audio"]
+
+    with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as tmp:
+        audio_file.save(tmp.name)
+        tmp_path = tmp.name
+
+    try:
+        text = transcribe_audio(tmp_path)
+    except Exception as e:
+        return jsonify({"error": f"Transcription failed: {e}"}), 502
+    finally:
+        os.remove(tmp_path)
+
+    return jsonify({"text": text})
 
 
 @app.route("/chat", methods=["POST"])
