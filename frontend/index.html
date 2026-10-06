@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>New Session</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <main class="app">
+
+        <section class="chat-card">
+
+            <header class="topbar">
+
+                <div class="brand">
+
+                    <div class="brand-icon">
+                        ✦
+                    </div>
+
+                    <div>
+                        <h1>New Session</h1>
+
+                        <span class="status">
+                            <span></span>
+                            Set up your scenario
+                        </span>
+                    </div>
+
+                </div>
+
+            </header>
+
+            <form class="setup-form" id="setupForm">
+
+                <div class="field">
+                    <label for="roleToPlay">Person the AI should play</label>
+                    <textarea id="roleToPlay" rows="2"
+                        placeholder="e.g. The patient's mother — emotionally distant, avoids the past, feels guilty but struggles to show affection"
+                        required></textarea>
+                </div>
+
+                <div class="field">
+                    <label for="background">Background story</label>
+                    <textarea id="background" rows="8"
+                        placeholder="Describe the patient's situation -- who they need to speak to, what happened, and the relevant history..."
+                        required></textarea>
+                </div>
+
+                <div class="field">
+                    <label for="diagnosis">Diagnosis</label>
+                    <textarea id="diagnosis" rows="3"
+                        placeholder="e.g. Complex PTSD with an anxious-preoccupied attachment style, secondary to chronic childhood emotional neglect"
+                        required></textarea>
+                </div>
+
+                <button type="submit" class="start-btn">Start Session</button>
+
+            </form>
+
+        </section>
+
+    </main>
+
+    <script>
+
+        document.getElementById("setupForm").addEventListener("submit", function (e) {
+
+            e.preventDefault();
+
+            const background = document.getElementById("background").value.trim();
+            const diagnosis = document.getElementById("diagnosis").value.trim();
+            const roleToPlay = document.getElementById("roleToPlay").value.trim();
+
+            if (!background || !roleToPlay) return;
+
+            // sessionStorage: cleared when the tab closes, which is the
+            // right lifetime for a single session's setup info
+            sessionStorage.setItem("background", background);
+            sessionStorage.setItem("diagnosis", diagnosis);
+            sessionStorage.setItem("roleToPlay", roleToPlay);
+
+            window.location.href = "chat.html";
+        });
+
+    </script>
+
+</body>
+
+</html>

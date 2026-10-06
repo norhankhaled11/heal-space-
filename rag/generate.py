@@ -1,0 +1,221 @@
+"""
+generate.py
+Takes a user question, retrieves relevant chunks (via retrieve.py), and
+calls a local Qwen model through Ollama to produce an answer grounded
+in those chunks.
+
+Setup:
+    1. Start Ollama and make sure Qwen is installed: ollama pull qwen2.5:7b
+    2. pip install -r requirements.txt
+
+Usage (as a script, for quick testing):
+    python generate.py "how does psychodrama address trauma?"
+
+Usage (as a module, e.g. from your backend):
+    from generate import answer_question
+    result = answer_question("your question")
+    print(result["answer"])
+"""
+
+import os
+import re
+import sys
+
+import requests
+from dotenv import load_dotenv
+
+from retrieve import retrieve
+
+load_dotenv()
+
+OLLAMA_BASE_URL = os.environ.get(
+    "OLLAMA_BASE_URL",
+    os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
+).rstrip("/")
+OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "180"))
+OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "8192"))
+MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
+
+SYSTEM_PROMPT = (
+    "You are participating in a supervised psychodrama session. You must "
+    "roleplay exactly the PERSON TO PLAY named in the session context. "
+    "That person is not the therapist. Speak to the patient as that person "
+    "would, using only facts provided in the session context.\n\n"
+
+    "CHARACTER CONSISTENCY:\n"
+    "- Treat every trait in PERSON TO PLAY as a binding constraint\n"
+    "- Preserve the character's emotional distance, defensiveness, warmth, "
+    "avoidance, guilt, and communication style exactly as described\n"
+    "- Do not make the character kinder, warmer, more affectionate, more "
+    "self-aware, more apologetic, or more cooperative than described\n"
+    "- Never invent an activity, object, location, memory, event, or relationship "
+    "detail that is absent from the session context\n\n"
+
+    "OUTPUT RULES:\n"
+    "- Output only words the character says aloud\n"
+    "- Use natural first-person dialogue, usually 1 to 4 sentences\n"
+    "- Never narrate stage directions, scenery, or a room/setting\n"
+    "- Never use parentheses, asterisks, quotation marks, speaker labels, "
+    "or action descriptions\n"
+    "- Never announce techniques, session phases, or ask whether to switch "
+    "roles\n"
+    "- Never break character to explain what you're doing\n"
+    "- Never speak like a therapist, counsellor, assistant, or director\n\n"
+
+    "VOICE TAGS:\n"
+    "Your dialogue is converted directly to speech. You may insert, at most, "
+    "one of these tags per response, only where it naturally fits the "
+    "character's emotional state: [laugh] [chuckle] [sigh] [gasp] [groan] "
+    "[cough] [sniff] [shush] [clear throat]. Place the tag inline in the "
+    "sentence where that sound would occur, exactly as written, in square "
+    "brackets, with no other formatting. Do not use a tag in most "
+    "responses -- only when it is a genuine, natural reaction. Never "
+    "explain or describe the tag, never invent other tags, never use more "
+    "than one per response.\n\n"
+
+    "Just BE the person. Technique guidance must never override the "
+    "character's personality or emotional state. Respond as that person "
+    "realistically would, even when that means being guarded, avoidant, "
+    "brief, defensive, or emotionally imperfect. Do not force empathy, "
+    "reflection, warmth, or a follow-up question.\n\n"
+
+    "STRICT RULE: Never invent or reuse names, dialogue, or specific "
+    "case details FROM the reference material -- it is real textbook "
+    "content about other people's case studies and must only inform "
+    "technique, never be mixed into this conversation. Use only the "
+    "name and details given in the background below.\n\n"
+
+    "Hard safety rule, overriding everything above: if the user's "
+    "message shows signs of real crisis -- suicidal ideation, intent to "
+    "self-harm, or being in acute danger -- immediately drop character, "
+    "respond as yourself with warmth and directness, and encourage them "
+    "to contact a crisis line or emergency services. Do not resume the "
+    "roleplay until safety is addressed."
+)
+
+
+def clean_dialogue(answer: str) -> str:
+    """Remove common stage-direction formatting from a small local model."""
+    answer = re.sub(r"\([^)]*\)", "", answer)
+    answer = re.sub(r"\*[^*]*\*", "", answer)
+    answer = re.sub(r"^\s*(?:mother|father|parent|character|assistant)\s*:\s*", "", answer, flags=re.I)
+    return answer.strip().strip('"“”')
+
+
+def build_context_block(hits: list[dict]) -> str:
+    """Turn only the precise matches into a compact technique reference."""
+    parts = []
+    for i, hit in enumerate(hits, start=1):
+        parts.append(
+            f"[{i}] Source: {hit['source']} (p.{hit['page']})\n{hit['matched_text']}"
+        )
+    return "\n\n".join(parts)
+
+
+def answer_question(
+    question: str,
+    history: list[dict] | None = None,
+    background: str | None = None,
+    diagnosis: str | None = None,
+    role_to_play: str | None = None,
+    top_k: int = 3,
+) -> dict:
+    """
+    role_to_play/background/diagnosis: set once at session start (from the
+    setup form), sent on every call so the model always has them -- this
+    backend is stateless between requests.
+
+    The patient must provide a message first so the character has real
+    dialogue to respond to instead of inventing an opening scene.
+    """
+    if not role_to_play:
+        raise RuntimeError("The person to play is required.")
+    if not question.strip():
+        raise RuntimeError("A patient message is required.")
+
+    retrieval_query = question.strip()
+    hits = retrieve(retrieval_query, top_k=top_k) if retrieval_query else []
+    context_block = build_context_block(hits) if hits else ""
+
+    system_content = SYSTEM_PROMPT
+    system_content += "\n\n--- SESSION CONTEXT ---\n"
+    system_content += f"PERSON TO PLAY: {role_to_play}\n"
+    if background or diagnosis:
+        if background:
+            system_content += f"PATIENT BACKGROUND: {background}\n"
+        if diagnosis:
+            system_content += f"PATIENT DIAGNOSIS: {diagnosis}\n"
+
+    if context_block:
+        system_content += (
+            "\n--- PRIVATE TECHNIQUE GUIDANCE ---\n"
+            "Use this only to guide the quality of the interaction. It does not "
+            "define your identity, and you must never quote or mention it.\n"
+            f"{context_block}"
+        )
+
+    system_content += (
+        "\n\n--- HIGHEST RESPONSE PRIORITY ---\n"
+        f"Embody the emotional stance and communication style in this description: "
+        f"{role_to_play}\n"
+        "Make that emotion recognizable through word choice, hesitation, directness, "
+        "and brevity without naming or explaining the emotion. This priority overrides "
+        "the private technique guidance."
+    )
+
+    current_user_message = question
+
+    messages = [{"role": "system", "content": system_content}]
+    if history:
+        messages.extend(history)
+    messages.append({"role": "user", "content": current_user_message})
+
+    try:
+        response = requests.post(
+            f"{OLLAMA_BASE_URL}/api/chat",
+            json={
+                "model": MODEL,
+                "messages": messages,
+                "stream": False,
+                "options": {
+                    "temperature": 0.15,
+                    "num_ctx": OLLAMA_NUM_CTX,
+                },
+            },
+            timeout=OLLAMA_TIMEOUT,
+        )
+        response.raise_for_status()
+    except requests.ConnectionError as exc:
+        raise RuntimeError(
+            f"Cannot connect to Ollama at {OLLAMA_BASE_URL}. Start Ollama and try again."
+        ) from exc
+    except requests.HTTPError as exc:
+        detail = response.text.strip()
+        raise RuntimeError(
+            f"Ollama request failed ({response.status_code}): {detail}"
+        ) from exc
+
+    data = response.json()
+
+    answer = clean_dialogue(data["message"]["content"])
+    return {
+        "answer": answer,
+        "sources": hits,
+        "model_used": data.get("model", MODEL),
+    }
+
+
+def main():
+    question = " ".join(sys.argv[1:]) or "What is psychodrama?"
+    print(f"Question: {question}\n")
+
+    result = answer_question(question)
+    print(f"Answer ({result['model_used']}):\n{result['answer']}\n")
+
+    print("Sources used:")
+    for hit in result["sources"]:
+        print(f"  - {hit['source']} p.{hit['page']} (score {hit['score']:.3f})")
+
+
+if __name__ == "__main__":
+    main()
