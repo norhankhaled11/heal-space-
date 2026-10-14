@@ -25,6 +25,7 @@ import requests
 from dotenv import load_dotenv
 
 from retrieve import retrieve
+from query_enhancer import enhance_query
 
 load_dotenv()
 
@@ -35,7 +36,7 @@ OLLAMA_BASE_URL = os.environ.get(
 OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "180"))
 OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "8192"))
 MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
-
+USE_ENHANCER = os.environ.get("USE_ENHANCER", "1") == "1"
 SYSTEM_PROMPT = (
     "You are participating in a supervised psychodrama session. You must "
     "roleplay exactly the PERSON TO PLAY named in the session context. "
@@ -123,6 +124,14 @@ def answer_question(
         raise RuntimeError("A patient message is required.")
 
     retrieval_query = question.strip()
+    if USE_ENHANCER:
+        try:
+            enhanced_query, elapsed = enhance_query(retrieval_query, role_to_play, diagnosis, background)
+            print(f"[query_enhancer] {elapsed:.3f}s -> {enhanced_query!r}")
+            retrieval_query = enhanced_query
+        except Exception as e:
+            print(f"[query_enhancer] failed, falling back to raw message: {e}")
+
     hits = retrieve(retrieval_query, top_k=top_k) if retrieval_query else []
     context_block = build_context_block(hits) if hits else ""
 

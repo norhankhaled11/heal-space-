@@ -25,6 +25,7 @@ load_dotenv()
 RAG_DIR = Path(__file__).parent.parent / "rag"
 sys.path.insert(0, str(RAG_DIR))
 from generate import answer_question  # noqa: E402
+from query_enhancer import warm_model  # noqa: E402
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
@@ -70,6 +71,17 @@ def chat():
         ],
     })
 
+import os as _os  # avoid clashing if 'os' isn't already imported in this file
+
+if _os.environ.get("WERKZEUG_RUN_MAIN") != "true":
+    # Flask's debug reloader runs this file twice; this guard ensures
+    # the model only gets warmed once, not on every reload.
+    print("Warming up local model...")
+    try:
+        elapsed = warm_model()
+        print(f"Model warm in {elapsed:.3f}s")
+    except Exception as e:
+        print(f"Model warm-up failed (will load on first real request instead): {e}")
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
