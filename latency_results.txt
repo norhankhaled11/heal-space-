@@ -1,0 +1,1 @@
+2026-10-25 22:58 | model: llama3.1:8b | avg latency: 50.81s | replies counted: 2

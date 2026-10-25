@@ -18,20 +18,23 @@ import sys
 import tempfile
 import os
 from pathlib import Path
-
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory, g
 
-load_dotenv()
+# LATENCY LOGGING
+import atexit
+import time
+from datetime import datetime
 
 RAG_DIR = Path(__file__).parent.parent / "rag"
 sys.path.insert(0, str(RAG_DIR))
-from generate import answer_question  # noqa: E402
 
+from generate import answer_question  # noqa: E402
 from tts import generate_speech  # noqa: E402
 from stt import transcribe_audio  # noqa: E402
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
+
 app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
 
 
@@ -70,6 +73,7 @@ def transcribe():
 @app.route("/chat", methods=["POST"])
 def chat():
     data = request.get_json(force=True, silent=True) or {}
+
     user_message = data.get("message", "").strip()
     history = data.get("history", [])
     background = data.get("background")
@@ -78,6 +82,7 @@ def chat():
 
     if not user_message:
         return jsonify({"error": "No message provided."}), 400
+
     if not role_to_play:
         return jsonify({"error": "The person to play is required."}), 400
 
@@ -95,6 +100,7 @@ def chat():
         return jsonify({"error": f"Failed to generate answer: {e}"}), 502
 
     audio_url = None
+
     try:
         audio_filename = generate_speech(result["answer"])
         audio_url = f"/audio/{audio_filename}"
@@ -109,6 +115,60 @@ def chat():
             for h in result["sources"]
         ],
     })
+
+
+# ===== LATENCY LOGGING: average /chat response time per session =====
+
+LATENCY_FILE = Path(__file__).parent.parent / "latency_results.txt"
+SKIP_FIRST_REPLY = True  # first reply includes Ollama loading the model
+
+SESSION_START = datetime.now()
+latencies = []
+_reply_count = 0
+
+
+@app.before_request
+def _start_latency_timer():
+    g.start_time = time.perf_counter()
+
+
+@app.after_request
+def _record_latency(response):
+    global _reply_count
+
+    if request.path == "/chat" and response.status_code == 200:
+        _reply_count += 1
+
+        if not (SKIP_FIRST_REPLY and _reply_count == 1):
+            latencies.append(time.perf_counter() - g.start_time)
+            _save_latency_results()
+
+    return response
+
+
+def _save_latency_results():
+    model = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
+    avg = sum(latencies) / len(latencies)
+
+    line = (
+        f"{SESSION_START:%Y-%m-%d %H:%M} | model: {model} | "
+        f"avg latency: {avg:.2f}s | replies counted: {len(latencies)}\n"
+    )
+
+    # keep earlier sessions' lines, replace only this session's line
+    lines = []
+
+    if LATENCY_FILE.exists():
+        with open(LATENCY_FILE, "r", encoding="utf-8") as f:
+            lines = [
+                l for l in f
+                if not l.startswith(f"{SESSION_START:%Y-%m-%d %H:%M} |")
+            ]
+
+    lines.append(line)
+
+    with open(LATENCY_FILE, "w", encoding="utf-8") as f:
+        f.writelines(lines)
 
 
 if __name__ == "__main__":
