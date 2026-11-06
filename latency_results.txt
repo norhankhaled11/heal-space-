@@ -1,0 +1,2 @@
+2026-10-25 22:58 | model: llama3.1:8b | avg latency: 50.81s | replies counted: 2
+2026-11-06 18:24 | model: qwen2.5:7b | avg latency: 101.85s | replies counted: 2
