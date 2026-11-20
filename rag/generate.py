@@ -14,19 +14,28 @@ Usage (as a script, for quick testing):
 Usage (as a module, e.g. from your backend):
     from generate import answer_question
     result = answer_question("your question")
-    print(result["answer"])
+    print("".join(result["answer"]))
 """
 
+import json
 import os
 import re
 import sys
+from collections.abc import Iterator
+import time
+from typing import TypedDict
 
 import requests
 from dotenv import load_dotenv
-
 from retrieve import retrieve
 
 load_dotenv()
+
+class AnswerResult(TypedDict):
+    answer: Iterator[str]
+    sources: list[dict]
+    model_used: str
+
 
 OLLAMA_BASE_URL = os.environ.get(
     "OLLAMA_BASE_URL",
@@ -94,6 +103,14 @@ SYSTEM_PROMPT = (
 )
 
 
+# Streaming configuration
+STREAM_PRINT = True
+COMMA_WORD_THRESHOLD = 7
+CLAUSE_BOUNDARIES = ".?!؟;:"
+COMMA_BOUNDARIES = ",،"
+TTS_QUEUE_SIZE = 3
+STREAM_QUEUE_POLL_SECONDS = 0.1
+
 def clean_dialogue(answer: str) -> str:
     """Remove common stage-direction formatting from a small local model."""
     answer = re.sub(r"\([^)]*\)", "", answer)
@@ -111,6 +128,23 @@ def build_context_block(hits: list[dict]) -> str:
         )
     return "\n\n".join(parts)
 
+def warm_model(model: str = MODEL, timeout: float = 120.0) -> float:
+    """Load the model into memory without generating anything, using the
+    same context size as every other call so Ollama doesn't reload it."""
+    start = time.monotonic()
+    response = requests.post(
+        f"{OLLAMA_BASE_URL}/api/generate",
+        json={
+            "model": model,
+            "prompt": "",
+            "stream": False,
+            "options": {"num_ctx": OLLAMA_NUM_CTX},
+        },
+        timeout=timeout,
+    )
+    elapsed = time.monotonic() - start
+    response.raise_for_status()
+    return elapsed
 
 def answer_question(
     question: str,
@@ -119,14 +153,15 @@ def answer_question(
     diagnosis: str | None = None,
     role_to_play: str | None = None,
     top_k: int = 3,
-) -> dict:
+) -> AnswerResult:
     """
     role_to_play/background/diagnosis: set once at session start (from the
     setup form), sent on every call so the model always has them -- this
     backend is stateless between requests.
 
     The patient must provide a message first so the character has real
-    dialogue to respond to instead of inventing an opening scene.
+    dialogue to respond to instead of inventing an opening scene. The
+    returned answer is an iterator of streamed text chunks.
     """
     if not role_to_play:
         raise RuntimeError("The person to play is required.")
@@ -176,12 +211,13 @@ def answer_question(
             json={
                 "model": MODEL,
                 "messages": messages,
-                "stream": False,
+                "stream": True,
                 "options": {
                     "temperature": 0.15,
                     "num_ctx": OLLAMA_NUM_CTX,
                 },
             },
+            stream=True,
             timeout=OLLAMA_TIMEOUT,
         )
         response.raise_for_status()
@@ -195,13 +231,22 @@ def answer_question(
             f"Ollama request failed ({response.status_code}): {detail}"
         ) from exc
 
-    data = response.json()
+    def stream_answer() -> Iterator[str]:
+        try:
+            for line in response.iter_lines(chunk_size=1):
+                if not line:
+                    continue
+                chunk = json.loads(line)
+                text = chunk.get("message", {}).get("content", "")
+                if text:
+                    yield text
+        finally:
+            response.close()
 
-    answer = clean_dialogue(data["message"]["content"])
     return {
-        "answer": answer,
+        "answer": stream_answer(),
         "sources": hits,
-        "model_used": data.get("model", MODEL),
+        "model_used": MODEL,
     }
 
 
@@ -210,7 +255,8 @@ def main():
     print(f"Question: {question}\n")
 
     result = answer_question(question)
-    print(f"Answer ({result['model_used']}):\n{result['answer']}\n")
+    answer = clean_dialogue("".join(result["answer"]))
+    print(f"Answer ({result['model_used']}):\n{answer}\n")
 
     print("Sources used:")
     for hit in result["sources"]:

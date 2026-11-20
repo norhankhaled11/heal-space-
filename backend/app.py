@@ -14,19 +14,27 @@ Setup:
     4. Open http://localhost:5000 in your browser.
 """
 
+import json
+import os
 import sys
 import tempfile
-import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request, send_from_directory
+from flask import (
+    Flask,
+    Response,
+    jsonify,
+    request,
+    send_from_directory,
+    stream_with_context,
+)
 
 load_dotenv()
 
 RAG_DIR = Path(__file__).parent.parent / "rag"
 sys.path.insert(0, str(RAG_DIR))
-from generate import answer_question  # noqa: E402
+from generate import answer_question, clean_dialogue, warm_model  # noqa: E402
 
 from tts import generate_speech  # noqa: E402
 from stt import transcribe_audio  # noqa: E402
@@ -94,22 +102,55 @@ def chat():
     except Exception as e:
         return jsonify({"error": f"Failed to generate answer: {e}"}), 502
 
-    audio_url = None
-    try:
-        audio_filename = generate_speech(result["answer"])
-        audio_url = f"/audio/{audio_filename}"
-    except Exception as e:
-        print(f"TTS generation failed: {e}")
+    def stream_response():
+        answer_parts = []
+        try:
+            for chunk in result["answer"]:
+                answer_parts.append(chunk)
+                yield json.dumps(
+                    {"type": "chunk", "text": chunk}, ensure_ascii=False
+                ) + "\n"
+        except Exception as e:
+            yield json.dumps(
+                {"type": "error", "error": f"Failed to generate answer: {e}"},
+                ensure_ascii=False,
+            ) + "\n"
+            return
 
-    return jsonify({
-        "reply": result["answer"],
-        "audio_url": audio_url,
-        "sources": [
-            {"source": h["source"], "page": h["page"]}
-            for h in result["sources"]
-        ],
-    })
+        answer = clean_dialogue("".join(answer_parts))
+        audio_url = None
+        try:
+            audio_filename = generate_speech(answer)
+            audio_url = f"/audio/{audio_filename}"
+        except Exception as e:
+            print(f"TTS generation failed: {e}")
+
+        yield json.dumps(
+            {
+                "type": "done",
+                "audio_url": audio_url,
+                "sources": [
+                    {"source": hit["source"], "page": hit["page"]}
+                    for hit in result["sources"]
+                ],
+            },
+            ensure_ascii=False,
+        ) + "\n"
+
+    response = Response(
+        stream_with_context(stream_response()),
+        mimetype="application/x-ndjson",
+    )
+    response.headers["Cache-Control"] = "no-cache"
+    response.headers["X-Accel-Buffering"] = "no"
+    return response
 
 
 if __name__ == "__main__":
+    try:
+        elapsed = warm_model()
+        print(f"Warmed up Ollama model in {elapsed:.1f}s")
+    except Exception as e:
+        print(f"Model warm-up failed: {e}")
+
     app.run(debug=True, port=5000, use_reloader=False)

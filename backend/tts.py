@@ -37,8 +37,12 @@ def generate_speech(text: str) -> str:
         audio_prompt_path=VOICE_FILE
     )
 
-    filename = f"reply_{next(_reply_counter)}.wav"
-    output_path = AUDIO_OUTPUT_DIR / filename
+    while True:
+        filename = f"reply_{next(_reply_counter)}.wav"
+        output_path = AUDIO_OUTPUT_DIR / filename
+        if not output_path.exists():
+            break
+
     ta.save(str(output_path), wav, tts_model.sr)
 
     return filename
