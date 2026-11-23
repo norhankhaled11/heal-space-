@@ -14,27 +14,32 @@ Setup:
     4. Open http://localhost:5000 in your browser.
 """
 
+import json
+import os
 import sys
 import tempfile
-import os
 from pathlib import Path
-from dotenv import load_dotenv
-from flask import Flask, jsonify, request, send_from_directory, g
 
-# LATENCY LOGGING
-import atexit
-import time
-from datetime import datetime
+from dotenv import load_dotenv
+from flask import (
+    Flask,
+    Response,
+    jsonify,
+    request,
+    send_from_directory,
+    stream_with_context,
+)
+
+load_dotenv()
 
 RAG_DIR = Path(__file__).parent.parent / "rag"
 sys.path.insert(0, str(RAG_DIR))
+from generate import answer_question, clean_dialogue, warm_model  # noqa: E402
 
-from generate import answer_question  # noqa: E402
 from tts import generate_speech  # noqa: E402
 from stt import transcribe_audio  # noqa: E402
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
-
 app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
 
 
@@ -73,7 +78,6 @@ def transcribe():
 @app.route("/chat", methods=["POST"])
 def chat():
     data = request.get_json(force=True, silent=True) or {}
-
     user_message = data.get("message", "").strip()
     history = data.get("history", [])
     background = data.get("background")
@@ -82,7 +86,6 @@ def chat():
 
     if not user_message:
         return jsonify({"error": "No message provided."}), 400
-
     if not role_to_play:
         return jsonify({"error": "The person to play is required."}), 400
 
@@ -99,77 +102,55 @@ def chat():
     except Exception as e:
         return jsonify({"error": f"Failed to generate answer: {e}"}), 502
 
-    audio_url = None
+    def stream_response():
+        answer_parts = []
+        try:
+            for chunk in result["answer"]:
+                answer_parts.append(chunk)
+                yield json.dumps(
+                    {"type": "chunk", "text": chunk}, ensure_ascii=False
+                ) + "\n"
+        except Exception as e:
+            yield json.dumps(
+                {"type": "error", "error": f"Failed to generate answer: {e}"},
+                ensure_ascii=False,
+            ) + "\n"
+            return
 
-    try:
-        audio_filename = generate_speech(result["answer"])
-        audio_url = f"/audio/{audio_filename}"
-    except Exception as e:
-        print(f"TTS generation failed: {e}")
+        answer = clean_dialogue("".join(answer_parts))
+        audio_url = None
+        try:
+            audio_filename = generate_speech(answer)
+            audio_url = f"/audio/{audio_filename}"
+        except Exception as e:
+            print(f"TTS generation failed: {e}")
 
-    return jsonify({
-        "reply": result["answer"],
-        "audio_url": audio_url,
-        "sources": [
-            {"source": h["source"], "page": h["page"]}
-            for h in result["sources"]
-        ],
-    })
+        yield json.dumps(
+            {
+                "type": "done",
+                "audio_url": audio_url,
+                "sources": [
+                    {"source": hit["source"], "page": hit["page"]}
+                    for hit in result["sources"]
+                ],
+            },
+            ensure_ascii=False,
+        ) + "\n"
 
-
-# ===== LATENCY LOGGING: average /chat response time per session =====
-
-LATENCY_FILE = Path(__file__).parent.parent / "latency_results.txt"
-SKIP_FIRST_REPLY = True  # first reply includes Ollama loading the model
-
-SESSION_START = datetime.now()
-latencies = []
-_reply_count = 0
-
-
-@app.before_request
-def _start_latency_timer():
-    g.start_time = time.perf_counter()
-
-
-@app.after_request
-def _record_latency(response):
-    global _reply_count
-
-    if request.path == "/chat" and response.status_code == 200:
-        _reply_count += 1
-
-        if not (SKIP_FIRST_REPLY and _reply_count == 1):
-            latencies.append(time.perf_counter() - g.start_time)
-            _save_latency_results()
-
+    response = Response(
+        stream_with_context(stream_response()),
+        mimetype="application/x-ndjson",
+    )
+    response.headers["Cache-Control"] = "no-cache"
+    response.headers["X-Accel-Buffering"] = "no"
     return response
 
 
-def _save_latency_results():
-    model = os.getenv("OLLAMA_MODEL", "llama3.1:8b")
-    avg = sum(latencies) / len(latencies)
-
-    line = (
-        f"{SESSION_START:%Y-%m-%d %H:%M} | model: {model} | "
-        f"avg latency: {avg:.2f}s | replies counted: {len(latencies)}\n"
-    )
-
-    # keep earlier sessions' lines, replace only this session's line
-    lines = []
-
-    if LATENCY_FILE.exists():
-        with open(LATENCY_FILE, "r", encoding="utf-8") as f:
-            lines = [
-                l for l in f
-                if not l.startswith(f"{SESSION_START:%Y-%m-%d %H:%M} |")
-            ]
-
-    lines.append(line)
-
-    with open(LATENCY_FILE, "w", encoding="utf-8") as f:
-        f.writelines(lines)
-
-
 if __name__ == "__main__":
+    try:
+        elapsed = warm_model()
+        print(f"Warmed up Ollama model in {elapsed:.1f}s")
+    except Exception as e:
+        print(f"Model warm-up failed: {e}")
+
     app.run(debug=True, port=5000, use_reloader=False)
