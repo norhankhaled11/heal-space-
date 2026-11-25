@@ -20,6 +20,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from evaluation_routes import bp as evaluation_bp
+
 from dotenv import load_dotenv
 from flask import (
     Flask,
@@ -41,6 +43,8 @@ from stt import transcribe_audio  # noqa: E402
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
+
+app.register_blueprint(evaluation_bp)
 
 
 @app.route("/")

@@ -217,3 +217,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Heal-SPACE evaluation outputs
+evaluation/sessions/
+evaluation/results.csv
+evaluation/session_capture.json
+
+# Generated model audio
+reply_*.wav
+
+# Python
+__pycache__/
+*.pyc

@@ -614,3 +614,27 @@ textarea::placeholder {
 
   filter: brightness(1.04);
 }
+
+
+/* End Session Button */
+
+.end-session-btn {
+  background-color: #dc3545;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.end-session-btn:hover {
+  background-color: #b52a37;
+}
+
+.end-session-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
