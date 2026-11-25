@@ -101,6 +101,11 @@ def chat():
             diagnosis=diagnosis,
             role_to_play=role_to_play,
         )
+
+        retrieval_context = [
+            hit["matched_text"]
+            for hit in result["sources"]
+        ]
     except RuntimeError as e:
         return jsonify({"error": str(e)}), 500
     except Exception as e:
@@ -129,17 +134,11 @@ def chat():
         except Exception as e:
             print(f"TTS generation failed: {e}")
 
-        yield json.dumps(
-            {
-                "type": "done",
-                "audio_url": audio_url,
-                "sources": [
-                    {"source": hit["source"], "page": hit["page"]}
-                    for hit in result["sources"]
-                ],
-            },
-            ensure_ascii=False,
-        ) + "\n"
+        yield json.dumps({
+            "type": "done",
+            "audio_url": audio_url,
+            "retrieval_context": retrieval_context,
+        }) + "\n"
 
     response = Response(
         stream_with_context(stream_response()),
