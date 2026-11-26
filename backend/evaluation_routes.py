@@ -1,188 +1,484 @@
 
+"""
+Heal-SPACE — Evaluation Session Routes
+
+Records browser conversations for DeepEval.
+
+Endpoints:
+    POST /evaluation/start
+    POST /evaluation/turn
+    POST /evaluation/finish
+
+Session data:
+    evaluation/sessions/<session_id>.json
+
+Supports:
+    - Character and patient background
+    - Diagnosis and therapist goal
+    - Completed text and voice conversations
+    - Vector RAG retrieval context
+    - Full Qdrant retrieval metadata
+    - Session timestamps
+"""
+
 import json
-import os
-import re
-import threading
+import math
+import uuid
 
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 
 from flask import Blueprint, jsonify, request
 
 
+# ============================================================
+# CONFIGURATION
+# ============================================================
+
 bp = Blueprint(
-    "healspace_evaluation",
+    "evaluation",
     __name__,
     url_prefix="/evaluation",
 )
 
-EVAL_DIR = Path(__file__).resolve().parents[1] / "evaluation"
-SESSIONS_DIR = EVAL_DIR / "sessions"
+BASE_DIR = Path(__file__).resolve().parents[1]
 
-SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
+SESSIONS_DIR = (
+    BASE_DIR / "evaluation" / "sessions"
+)
 
-LOCK = threading.Lock()
-ID_PATTERN = re.compile(r"^[a-f0-9-]{36}$")
-MAX_CHARS = 24000
+SESSIONS_DIR.mkdir(
+    parents=True,
+    exist_ok=True,
+)
 
+# Protect read-modify-write operations from concurrent requests.
+session_lock = Lock()
+
+
+# ============================================================
+# HELPERS
+# ============================================================
 
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    """Return the current UTC timestamp."""
+    return datetime.now(
+        timezone.utc
+    ).isoformat()
 
 
 def safe_text(value):
-    if not isinstance(value, str):
+    """Convert supported values into strings."""
+    if value is None:
         return ""
-    return value[:MAX_CHARS]
+
+    if isinstance(value, str):
+        return value
+
+    return str(value)
+
+
+def valid_session_id(session_id):
+    """
+    Allow only valid UUIDs as session identifiers.
+
+    This prevents unsafe filenames and path traversal.
+    """
+    try:
+        return str(uuid.UUID(str(session_id)))
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def get_session_path(session_id):
+    """Build the filesystem path for a session."""
+    valid_id = valid_session_id(session_id)
+
+    if not valid_id:
+        raise ValueError("Invalid session ID.")
+
+    return SESSIONS_DIR / f"{valid_id}.json"
 
 
 def load_session(session_id):
-    if (
-        not isinstance(session_id, str)
-        or not ID_PATTERN.fullmatch(session_id)
-    ):
-        return None
-
-    path = SESSIONS_DIR / f"{session_id}.json"
+    """Read an existing session JSON file."""
+    path = get_session_path(session_id)
 
     if not path.exists():
         return None
 
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def save_session(session_id, data):
-    path = SESSIONS_DIR / f"{session_id}.json"
-    temporary = SESSIONS_DIR / f"{session_id}.tmp"
-
-    temporary.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False),
+    with path.open(
+        "r",
         encoding="utf-8",
+    ) as file:
+        return json.load(file)
+
+
+def save_session(data):
+    """
+    Save a session using an atomic file replacement
+    to avoid partially written JSON documents.
+    """
+    path = get_session_path(
+        data["session_id"]
     )
 
-    os.replace(temporary, path)
+    temp_path = path.with_suffix(".tmp")
+
+    with temp_path.open(
+        "w",
+        encoding="utf-8",
+    ) as file:
+        json.dump(
+            data,
+            file,
+            ensure_ascii=False,
+            indent=2,
+            allow_nan=False,
+        )
+
+    temp_path.replace(path)
 
 
-@bp.post("/start")
+def clean_score(value):
+    """Convert Qdrant scores to finite JSON-safe numbers."""
+    if value is None or isinstance(value, bool):
+        return None
+
+    try:
+        score = float(value)
+
+        if math.isfinite(score):
+            return score
+
+    except (TypeError, ValueError):
+        pass
+
+    return None
+
+
+def clean_page(value):
+    """Normalize a PDF page number."""
+    if value is None or isinstance(value, bool):
+        return None
+
+    try:
+        page = int(value)
+
+        if page >= 0:
+            return page
+
+    except (TypeError, ValueError):
+        pass
+
+    return None
+
+
+def clean_retrieval_context(raw_context):
+    """
+    Preserve the actual child passages sent to Qwen.
+    """
+    if not isinstance(raw_context, list):
+        return []
+
+    return [
+        item
+        for item in raw_context[:10]
+        if isinstance(item, str) and item.strip()
+    ]
+
+
+def clean_retrieval_sources(raw_sources):
+    """
+    Preserve structured retrieval metadata from Qdrant.
+
+    Each source stores:
+      - PDF filename
+      - Page number
+      - Similarity score
+      - Parent chunk ID
+      - Heading
+      - Matched child passage
+      - Parent context
+    """
+    if not isinstance(raw_sources, list):
+        return []
+
+    sources = []
+
+    for item in raw_sources[:10]:
+
+        if not isinstance(item, dict):
+            continue
+
+        sources.append({
+            "source": safe_text(
+                item.get("source")
+            ),
+
+            "page": clean_page(
+                item.get("page")
+            ),
+
+            "score": clean_score(
+                item.get("score")
+            ),
+
+            "parent_id": safe_text(
+                item.get("parent_id")
+            ),
+
+            "heading": safe_text(
+                item.get("heading")
+            ),
+
+            "matched_text": safe_text(
+                item.get("matched_text")
+            ),
+
+            "context": safe_text(
+                item.get("context")
+            ),
+        })
+
+    return sources
+
+
+# ============================================================
+# START SESSION
+# ============================================================
+
+@bp.route("/start", methods=["POST"])
 def start_evaluation_session():
-    payload = request.get_json(silent=True) or {}
 
-    session_id = payload.get("session_id")
+    payload = request.get_json(
+        silent=True
+    ) or {}
 
-    if (
-        not isinstance(session_id, str)
-        or not ID_PATTERN.fullmatch(session_id)
-    ):
-        return jsonify(error="Invalid session ID"), 400
+    session_id = valid_session_id(
+        payload.get("session_id")
+    )
 
-    with LOCK:
-        if load_session(session_id) is not None:
-            return jsonify(
-                ok=True,
-                session_id=session_id,
-            )
+    if not session_id:
+        return jsonify({
+            "error": "A valid session UUID is required."
+        }), 400
+
+    character = safe_text(
+        payload.get("character")
+    ).strip()
+
+    background = safe_text(
+        payload.get("background")
+    ).strip()
+
+    diagnosis = safe_text(
+        payload.get("diagnosis")
+    ).strip()
+
+    therapist_goal = safe_text(
+        payload.get("therapist_goal")
+    ).strip()
+
+    if not character:
+        return jsonify({
+            "error": "Character description is required."
+        }), 400
+
+    if not background:
+        return jsonify({
+            "error": "Patient background is required."
+        }), 400
+
+    with session_lock:
+
+        existing = load_session(session_id)
+
+        # Do not overwrite an existing session.
+        if existing is not None:
+            return jsonify({
+                "error": "Session already exists."
+            }), 409
 
         data = {
             "session_id": session_id,
             "rag_type": "vector_rag",
             "started_at": now(),
             "finished_at": None,
-
-            "character": safe_text(
-                payload.get("character")
-            ),
-
-            "background": safe_text(
-                payload.get("background")
-            ),
-
-            "diagnosis": safe_text(
-                payload.get("diagnosis")
-            ),
-
-            "therapist_goal": "",
+            "character": character,
+            "background": background,
+            "diagnosis": diagnosis,
+            "therapist_goal": therapist_goal,
             "turns": [],
         }
 
-        if not data["character"] or not data["background"]:
-            return jsonify(
-                error="Missing character or background"
-            ), 400
+        save_session(data)
 
-        save_session(session_id, data)
-
-    return jsonify(
-        ok=True,
-        session_id=session_id,
+    print(
+        f"[EVAL] Session started: {session_id}",
+        flush=True,
     )
 
+    return jsonify({
+        "ok": True,
+        "session_id": session_id,
+    })
 
-@bp.post("/turn")
+
+# ============================================================
+# RECORD CONVERSATION TURN
+# ============================================================
+
+@bp.route("/turn", methods=["POST"])
 def save_evaluation_turn():
-    payload = request.get_json(silent=True) or {}
 
-    session_id = payload.get("session_id")
+    payload = request.get_json(
+        silent=True
+    ) or {}
 
-    with LOCK:
+    session_id = valid_session_id(
+        payload.get("session_id")
+    )
+
+    if not session_id:
+        return jsonify({
+            "error": "A valid session UUID is required."
+        }), 400
+
+    user = safe_text(
+        payload.get("user")
+    ).strip()
+
+    assistant = safe_text(
+        payload.get("assistant")
+    ).strip()
+
+    if not user or not assistant:
+        return jsonify({
+            "error": (
+                "Both user and assistant text are required."
+            )
+        }), 400
+
+    # --------------------------------------------------------
+    # EXTRACT RETRIEVED PASSAGES
+    # --------------------------------------------------------
+
+    retrieval_context = clean_retrieval_context(
+        payload.get("retrieval_context", [])
+    )
+
+    # --------------------------------------------------------
+    # EXTRACT COMPLETE QDRANT METADATA
+    # --------------------------------------------------------
+
+    retrieval_sources = clean_retrieval_sources(
+        payload.get("retrieval_sources", [])
+    )
+
+    # Debug information for the current integration.
+    print(
+        "[EVAL] Incoming turn:",
+        f"Context={len(retrieval_context)}",
+        f"Sources={len(retrieval_sources)}",
+        flush=True,
+    )
+
+    with session_lock:
+
         data = load_session(session_id)
 
-        if not data:
-            return jsonify(error="Unknown session"), 404
+        if data is None:
+            return jsonify({
+                "error": "Evaluation session not found."
+            }), 404
 
-        if data["finished_at"]:
-            return jsonify(
-                error="Session already finished"
-            ), 409
-
-        user = safe_text(payload.get("user"))
-        assistant = safe_text(payload.get("assistant"))
-
-        if not user or not assistant:
-            return jsonify(
-                error="User and assistant text required"
-            ), 400
-
-        context = payload.get("retrieval_context")
-
-        if not (
-            isinstance(context, list)
-            and all(isinstance(x, str) for x in context)
-        ):
-            context = []
+        if data.get("finished_at") is not None:
+            return jsonify({
+                "error": "This evaluation session is finished."
+            }), 409
 
         data["turns"].append({
             "user": user,
             "assistant": assistant,
-            "retrieval_context": [
-                safe_text(x) for x in context[:10]
-            ],
+            "retrieval_context": retrieval_context,
+            "retrieval_sources": retrieval_sources,
             "recorded_at": now(),
         })
 
-        save_session(session_id, data)
+        recorded_turns = len(
+            data["turns"]
+        )
 
-    return jsonify(
-        ok=True,
-        recorded_turns=len(data["turns"]),
+        save_session(data)
+
+    print(
+        f"[EVAL] Saved turn {recorded_turns}",
+        flush=True,
     )
 
+    return jsonify({
+        "ok": True,
+        "session_id": session_id,
+        "recorded_turns": recorded_turns,
+        "retrieval_context_count": len(
+            retrieval_context
+        ),
+        "retrieval_sources_count": len(
+            retrieval_sources
+        ),
+    })
 
-@bp.post("/finish")
+
+# ============================================================
+# FINISH SESSION
+# ============================================================
+
+@bp.route("/finish", methods=["POST"])
 def finish_evaluation_session():
-    payload = request.get_json(silent=True) or {}
 
-    with LOCK:
-        data = load_session(payload.get("session_id"))
+    payload = request.get_json(
+        silent=True
+    ) or {}
 
-        if not data:
-            return jsonify(error="Unknown session"), 404
-
-        if not data["finished_at"]:
-            data["finished_at"] = now()
-
-        save_session(data["session_id"], data)
-
-    return jsonify(
-        ok=True,
-        recorded_turns=len(data["turns"]),
+    session_id = valid_session_id(
+        payload.get("session_id")
     )
+
+    if not session_id:
+        return jsonify({
+            "error": "A valid session UUID is required."
+        }), 400
+
+    with session_lock:
+
+        data = load_session(session_id)
+
+        if data is None:
+            return jsonify({
+                "error": "Evaluation session not found."
+            }), 404
+
+        # Preserve the original finish timestamp if a
+        # client retries the request.
+        if data.get("finished_at") is None:
+            data["finished_at"] = now()
+            save_session(data)
+
+        recorded_turns = len(
+            data.get("turns", [])
+        )
+
+    print(
+        f"[EVAL] Session finished: {session_id}",
+        f"Turns={recorded_turns}",
+        flush=True,
+    )
+
+    return jsonify({
+        "ok": True,
+        "session_id": session_id,
+        "finished_at": data["finished_at"],
+        "recorded_turns": recorded_turns,
+    })
