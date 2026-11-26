@@ -1,0 +1,23 @@
+HEALSPACE - WARMTH SUMMARY
+Generated: 2026-11-26 17:07
+Score per reply: net warmth = warm - cold (-1..+1); Warmth Index = 50 x (1 + net warmth) (0..100)
+Session verdict: WARM if average index >= 60 (net >= +0.2), COLD if <= 40 (net <= -0.2), otherwise NEUTRAL
+==============================================================================
+
+Session 20261126-162456  |  5 replies  |  2026-11-26T16:26:11 -> 2026-11-26T16:33:07
+  Model: qwen2.5:7b
+  Role:  The patient, 34, presents with a history of chronic childhood emoti...
+  Average net warmth: +0.37  ->  Warmth Index 68.5  ->  WARM session
+  Replies: 2 warm, 3 neutral, 0 cold, 0 toxic
+  Coldest reply (54.2): "I know, Mary. I wish I could go back and do things differ..."
+  Warmest reply (98.9): "I'm here, Mary. It's okay to say these things. [cough] I'..."
+  Note: only 5 replies; averages are more reliable with 8-10+.
+
+Session 20261126-165632  |  5 replies  |  2026-11-26T16:57:22 -> 2026-11-26T17:05:12
+  Model: qwen2.5:7b
+  Role:  Worked multiple jobs, frequently emotionally unavailable, left the ...
+  Average net warmth: +0.55  ->  Warmth Index 77.8  ->  WARM session
+  Replies: 3 warm, 2 neutral, 0 cold, 0 toxic
+  Coldest reply (55.6): "I know, honey. I wish I could go back and do things diffe..."
+  Warmest reply (99.0): "I'm here now. You can say it. I'm sorry it took so long f..."
+  Note: only 5 replies; averages are more reliable with 8-10+.

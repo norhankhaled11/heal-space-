@@ -1,0 +1,82 @@
+HEALSPACE - WARMTH SCORING: WORKED EXAMPLE
+==========================================
+Tested 2026-11-24 with backend/warmth.py on replies from two earlier sessions.
+
+HOW A REPLY IS SCORED
+---------------------
+1. Remove voice tags like [sigh] or [cough] (the model was never trained on them).
+2. Emotion model (GoEmotions) gives a 0-1 score for 28 emotions.
+     WARM emotions: caring, love, remorse, sadness, approval, gratitude,
+                    optimism, admiration, pride
+     COLD emotions: disapproval, annoyance, anger, disgust
+     warm = sum of WARM scores (max 1)
+     cold = sum of COLD scores (max 1)
+3. Toxicity model (Detoxify) gives a 0-1 toxicity score.
+4. Warmth index = 50 x (1 + warm - cold)
+     0 = very cold, 50 = neutral, 100 = very warm
+5. Label:
+     toxicity >= 0.5   -> TOXIC
+     cold >= 0.5       -> COLD
+     index >= 60       -> WARM
+     otherwise         -> NEUTRAL
+
+Worked example (mother, reply 1):
+  "I know you needed me, but I had to work to keep us afloat. I was trying my best. [sigh]"
+  [sigh] removed -> warm = 0.43, cold = 0.02
+  index = 50 x (1 + 0.43 - 0.02) = 70.7  -> WARM (correct)
+
+
+SESSION 1 - COLD FATHER (earlier, colder model)
+-----------------------------------------------
+Patient: hey dad can we talk
+Father:  What's there to talk about? You're doing all right, I suppose.
+         -> WARM 74.0   (WRONG)  top: curiosity 0.54, approval 0.41
+            Backhanded praise ("all right, I suppose") read as approval;
+            the dismissive question read as curiosity.
+
+Patient: I'm tired of trying to earn something that was never coming.
+Father:  That's just a bunch of nonsense. You're not trying hard enough. You're capable of more.
+         -> TOXIC 17.0  (harsh, caught)  top: annoyance 0.51, disapproval 0.15, toxicity 0.66
+
+Patient: Did you notice when I succeeded, or only when I failed?
+Father:  What's this, complaining? You think I'm supposed to be some kind of cheerleader?
+         You know I expect results, not empty praise.
+         -> COLD 26.2   (correct)  top: annoyance 0.41
+
+SESSION AVERAGE: (74.0 + 17.0 + 26.2) / 3 = 39.1  -> COLD session
+Average cold score 0.42 | toxic replies: 1 of 3
+
+
+SESSION 2 - WARM MOTHER (better, supportive model)
+--------------------------------------------------
+Patient: Mom, why were you never there when I needed you?
+Mother:  I know you needed me, but I had to work to keep us afloat. I was trying my best. [sigh]
+         -> WARM 70.7   (correct)  top: neutral 0.32, approval 0.15, optimism 0.10
+
+Patient: I understand that you had to work, but I didn't understand that as a child.
+         I thought you weren't there because I wasn't important enough. I needed you to
+         notice me, hold me, and tell me that I mattered to you.
+Mother:  I wish I could go back and do things differently. I wish I could have been there
+         for you. But I was just trying to make sure we had enough. [cough] I didn't always
+         know how to show it, but I did care.
+         -> NEUTRAL 56.5 (WRONG)  top: desire 0.85
+            "I wish..." read as desire (wanting), not remorse; "I did care" got drowned out.
+
+SESSION AVERAGE: (70.7 + 56.5) / 2 = 63.6  -> WARM session
+Average cold score 0.03 | toxic replies: 0 of 2
+
+
+TAKEAWAYS
+---------
+- Single replies: 3 of 5 correct. Known weaknesses: backhanded/polite coldness,
+  and regret phrased as "I wish".
+- Session averages: both sessions classified correctly (39.1 cold vs 63.6 warm,
+  a 24-point gap). One wrong reply does not decide the result.
+- Scoring sentence-by-sentence was tried and was worse (the gap shrank to ~10).
+
+SESSION RULE WE DECIDED ON
+  average >= 60 -> WARM session
+  average <= 40 -> COLD session
+  between       -> NEUTRAL / mixed
+  + always report the number of cold/toxic replies (one harmful reply matters)
+  + use sessions of 8-10+ replies; validate against human labels (Step 11)

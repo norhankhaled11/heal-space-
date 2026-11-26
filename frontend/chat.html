@@ -189,9 +189,9 @@
             if (!line.trim()) return;
             const event = JSON.parse(line);
             if (event.type === "chunk") {
+              // Collect the streamed text silently. The bubble keeps showing
+              // "..." so the text appears together with the cloned voice.
               answer += event.text;
-              answerBubble.textContent = answer;
-              messages.scrollTop = messages.scrollHeight;
             } else if (event.type === "error") {
               throw new Error(event.error);
             } else if (event.type === "done") {
@@ -210,7 +210,6 @@
           handleEvent(pending);
 
           answer = cleanDialogue(answer);
-          answerBubble.textContent = answer;
           if (commitHistory) {
             if (userText) {
               conversationHistory.push({ role: "user", content: userText });
@@ -218,11 +217,18 @@
             conversationHistory.push({ role: "assistant", content: answer });
           }
 
-          if (playAudio && completion.audio_url) {
-            const audio = new Audio(completion.audio_url);
-            audio
-              .play()
-              .catch((err) => console.warn("Audio autoplay blocked:", err));
+          // Typed replies: show the full text and start the voice together.
+          // Voice replies (playAudio = false) are revealed in commitVoiceTurn()
+          // at the moment their audio plays.
+          if (playAudio) {
+            answerBubble.textContent = answer;
+            messages.scrollTop = messages.scrollHeight;
+            if (completion.audio_url) {
+              const audio = new Audio(completion.audio_url);
+              audio
+                .play()
+                .catch((err) => console.warn("Audio autoplay blocked:", err));
+            }
           }
           return { answer, audioUrl: completion.audio_url || null };
         } catch (err) {
@@ -324,6 +330,11 @@
         conversationHistory.push({ role: "user", content: voiceTranscript });
         conversationHistory.push({ role: "assistant", content: voiceReplyText });
         voiceHistoryCommitted = true;
+        // Reveal the reply text at the same moment its voice starts.
+        if (voiceReplyBubble) {
+          voiceReplyBubble.querySelector(".bubble").textContent = voiceReplyText;
+          messages.scrollTop = messages.scrollHeight;
+        }
         if (voiceAudioUrl) {
           const audio = new Audio(voiceAudioUrl);
           audio

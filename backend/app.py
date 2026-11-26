@@ -14,10 +14,14 @@ Setup:
     4. Open http://localhost:5000 in your browser.
 """
 
+import csv
 import json
 import os
 import sys
 import tempfile
+import threading
+import time
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -38,6 +42,123 @@ from generate import answer_question, clean_dialogue, warm_model  # noqa: E402
 
 from tts import generate_speech  # noqa: E402
 from stt import transcribe_audio  # noqa: E402
+
+# ===== SESSION TRANSCRIPTS =====
+# Every exchange is saved so warmth can be scored AFTER the session with
+# eval/score_sessions.py. No scoring happens during the chat: the warmth
+# models are never loaded by the app, so replies get no extra latency or RAM
+# use. When the app is stopped (Ctrl+C), the scorer starts automatically
+# (see _start_warmth_scoring at the bottom of this file).
+TRANSCRIPT_LOG = Path(__file__).parent.parent / "session_transcripts.csv"
+TRANSCRIPT_FIELDS = [
+    "timestamp",
+    "session_id",
+    "model",
+    "role_to_play",
+    "patient_message",
+    "reply",
+]
+_transcript_lock = threading.Lock()
+
+# The frontend doesn't send a session id yet, so the backend tracks one: an
+# empty history means a new session started. This is enough for one local user.
+_current_session_id = None
+
+
+def _resolve_session_id(data: dict, history: list) -> str:
+    global _current_session_id
+    if data.get("session_id"):
+        return str(data["session_id"])
+    if not history or _current_session_id is None:
+        _current_session_id = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return _current_session_id
+
+
+def _log_turn(session_id, role_to_play, patient_message, reply):
+    """Append one exchange to session_transcripts.csv. Never raises."""
+    try:
+        row = {
+            "timestamp": datetime.now().isoformat(timespec="seconds"),
+            "session_id": session_id,
+            "model": os.environ.get("OLLAMA_MODEL", "qwen2.5:7b"),
+            "role_to_play": role_to_play,
+            "patient_message": patient_message,
+            "reply": reply,
+        }
+        with _transcript_lock:
+            is_new = not TRANSCRIPT_LOG.exists()
+            # utf-8-sig (with BOM) only when creating the file, so Excel opens
+            # it correctly; appending with utf-8 avoids a BOM on every row.
+            encoding = "utf-8-sig" if is_new else "utf-8"
+            with open(TRANSCRIPT_LOG, "a", newline="", encoding=encoding) as f:
+                writer = csv.DictWriter(f, fieldnames=TRANSCRIPT_FIELDS)
+                if is_new:
+                    writer.writeheader()
+                writer.writerow(row)
+    except Exception as e:
+        print(f"Writing session_transcripts.csv failed: {e}")
+
+
+# ===== LATENCY LOGGING: average /chat response time per session =====
+# Restored from Veronia's logger (commit 15b85f2), same output format.
+# A "session" here is one run of app.py: one line per run, updated after
+# every reply. Her original before/after_request hooks can't be used with
+# streaming (after_request fires before any text is generated), so the timer
+# now runs from the moment /chat receives the message until the full reply
+# AND its TTS audio are ready, which is exactly how long the patient waits
+# before text and voice appear together. Warmth is not scored here, so it is
+# never included in this number.
+
+LATENCY_FILE = Path(__file__).parent.parent / "latency_results.txt"
+# Ali's warm_model() now preloads Ollama at startup, but the first reply still
+# includes first-use warm-up (embeddings, TTS). Kept True so results stay
+# comparable with earlier runs in latency_results.txt.
+SKIP_FIRST_REPLY = True
+
+SESSION_START = datetime.now()
+latencies = []
+_reply_count = 0
+_latency_lock = threading.Lock()
+
+
+def _record_latency(start_time: float) -> None:
+    """Record one completed reply's latency and rewrite this run's line."""
+    global _reply_count
+    try:
+        with _latency_lock:
+            _reply_count += 1
+            if SKIP_FIRST_REPLY and _reply_count == 1:
+                return
+            latencies.append(time.perf_counter() - start_time)
+            _save_latency_results()
+    except Exception as e:
+        print(f"Writing latency_results.txt failed: {e}")
+
+
+def _save_latency_results():
+    model = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+    avg = sum(latencies) / len(latencies)
+
+    line = (
+        f"{SESSION_START:%Y-%m-%d %H:%M} | model: {model} | "
+        f"avg latency: {avg:.2f}s | replies counted: {len(latencies)}\n"
+    )
+
+    # keep earlier sessions' lines, replace only this session's line
+    lines = []
+
+    if LATENCY_FILE.exists():
+        with open(LATENCY_FILE, "r", encoding="utf-8") as f:
+            lines = [
+                l for l in f
+                if not l.startswith(f"{SESSION_START:%Y-%m-%d %H:%M} |")
+            ]
+
+    lines.append(line)
+
+    with open(LATENCY_FILE, "w", encoding="utf-8") as f:
+        f.writelines(lines)
+
 
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
@@ -77,6 +198,7 @@ def transcribe():
 
 @app.route("/chat", methods=["POST"])
 def chat():
+    start_time = time.perf_counter()  # latency timer (see LATENCY LOGGING)
     data = request.get_json(force=True, silent=True) or {}
     user_message = data.get("message", "").strip()
     history = data.get("history", [])
@@ -88,6 +210,8 @@ def chat():
         return jsonify({"error": "No message provided."}), 400
     if not role_to_play:
         return jsonify({"error": "The person to play is required."}), 400
+
+    session_id = _resolve_session_id(data, history)
 
     try:
         result = answer_question(
@@ -118,12 +242,18 @@ def chat():
             return
 
         answer = clean_dialogue("".join(answer_parts))
+        _log_turn(session_id, role_to_play, user_message, answer)
+
         audio_url = None
         try:
             audio_filename = generate_speech(answer)
             audio_url = f"/audio/{audio_filename}"
         except Exception as e:
             print(f"TTS generation failed: {e}")
+
+        # Text and audio are both ready: this is the moment the patient sees
+        # the reply and hears the voice, so the latency timer stops here.
+        _record_latency(start_time)
 
         yield json.dumps(
             {
@@ -146,6 +276,43 @@ def chat():
     return response
 
 
+# ===== AUTOMATIC WARMTH SCORING ON SHUTDOWN =====
+# Set AUTO_SCORE_WARMTH=0 (in .env or the terminal) to turn this off.
+AUTO_SCORE_WARMTH = os.environ.get("AUTO_SCORE_WARMTH", "1").strip() == "1"
+WARMTH_SCORER = Path(__file__).parent.parent / "eval" / "score_sessions.py"
+# The scorer's own output (progress, model-loading messages, errors) goes here
+# instead of the terminal. Overwritten on every run; check it if results
+# don't appear.
+WARMTH_SCORING_LOG = Path(__file__).parent.parent / "warmth_scoring_log.txt"
+
+
+def _start_warmth_scoring():
+    """
+    Start eval/score_sessions.py as a separate process when the app stops.
+    It runs on its own after this process exits, so the memory used by
+    Chatterbox and Whisper is freed before the warmth models load (scoring
+    inside the running app could run this laptop out of memory). It only
+    scores sessions that aren't scored yet, and writes warmth_results.csv
+    and warmth_summary.txt in the repo root.
+    """
+    if not AUTO_SCORE_WARMTH or not TRANSCRIPT_LOG.exists():
+        return
+    try:
+        import subprocess
+
+        env = dict(os.environ, HF_HUB_OFFLINE="1")  # models load from local cache only
+        log = open(WARMTH_SCORING_LOG, "w", encoding="utf-8")
+        subprocess.Popen(
+            [sys.executable, str(WARMTH_SCORER)],
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+        print("\nWarmth evaluation saved to warmth_results.csv / warmth_summary.txt (ready in ~30 s).")
+    except Exception as e:
+        print(f"Could not start warmth scoring: {e}")
+
+
 if __name__ == "__main__":
     try:
         elapsed = warm_model()
@@ -153,4 +320,8 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"Model warm-up failed: {e}")
 
-    app.run(debug=True, port=5000, use_reloader=False)
+    try:
+        app.run(debug=True, port=5000, use_reloader=False)
+    finally:
+        # Runs when the app is stopped with Ctrl+C.
+        _start_warmth_scoring()

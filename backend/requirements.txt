@@ -6,3 +6,7 @@ sentence-transformers
 chatterbox-tts # TTS model downloads from Hugging Face on first use
 torchaudio # TTS dependency
 faster-whisper # STT
+# Warmth evaluation (eval/score_sessions.py). Install separately with:
+#   pip install detoxify --no-deps
+# so it can't change the exact versions chatterbox-tts pins (e.g. transformers==5.2.0).
+detoxify
