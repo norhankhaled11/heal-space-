@@ -2,7 +2,7 @@
 """
 Heal-SPACE — Evaluation Session Routes
 
-Records browser conversations for DeepEval.
+Records browser conversations for evaluation.
 
 Endpoints:
     POST /evaluation/start
@@ -10,7 +10,7 @@ Endpoints:
     POST /evaluation/finish
 
 Session data:
-    evaluation/sessions/<session_id>.json
+    evaluation/sessions/session_<number>_<UTC timestamp>_<session_id>.json
 
 Supports:
     - Character and patient background
@@ -92,20 +92,43 @@ def valid_session_id(session_id):
 
 
 def get_session_path(session_id):
-    """Build the filesystem path for a session."""
+    """Find a transcript by UUID, including older UUID-only files."""
     valid_id = valid_session_id(session_id)
 
     if not valid_id:
         raise ValueError("Invalid session ID.")
 
-    return SESSIONS_DIR / f"{valid_id}.json"
+    legacy_path = SESSIONS_DIR / f"{valid_id}.json"
+    if legacy_path.is_file():
+        return legacy_path
+    return next(SESSIONS_DIR.glob(f"session_*_{valid_id}.json"), None)
+
+
+def numbered_session_path(data, number):
+    session_id = valid_session_id(data["session_id"])
+    if not session_id:
+        raise ValueError("Invalid session ID.")
+    started_at = datetime.fromisoformat(data["started_at"]).astimezone(timezone.utc)
+    timestamp = started_at.strftime("%Y-%m-%d_%H%M%SZ")
+    return SESSIONS_DIR / f"session_{number:03d}_{timestamp}_{session_id}.json"
+
+
+def next_session_number():
+    numbers = (
+        path.name.split("_", 2)[1]
+        for path in SESSIONS_DIR.glob("session_*_*.json")
+    )
+    existing_numbers = (
+        int(number) for number in numbers if number.isascii() and number.isdecimal()
+    )
+    return max(existing_numbers, default=0) + 1
 
 
 def load_session(session_id):
     """Read an existing session JSON file."""
     path = get_session_path(session_id)
 
-    if not path.exists():
+    if path is None:
         return None
 
     with path.open(
@@ -120,9 +143,9 @@ def save_session(data):
     Save a session using an atomic file replacement
     to avoid partially written JSON documents.
     """
-    path = get_session_path(
-        data["session_id"]
-    )
+    path = get_session_path(data["session_id"])
+    if path is None:
+        path = numbered_session_path(data, next_session_number())
 
     temp_path = path.with_suffix(".tmp")
 

@@ -220,8 +220,6 @@ __marimo__/
 
 # Heal-SPACE evaluation outputs
 evaluation/sessions/
-evaluation/results.csv
-evaluation/session_capture.json
 
 # Generated model audio
 reply_*.wav

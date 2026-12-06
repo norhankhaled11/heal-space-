@@ -6,15 +6,14 @@ Backend for the AI Chat frontend, grounded in the RAG pipeline.
 Features:
 - Serves the frontend from ../frontend
 - Retrieves relevant passages from the vector database
-- Streams responses from the local Qwen model via Ollama
+- Streams responses from Groq, OpenRouter, or Ollama
 - Generates audio using Chatterbox (tts.py)
 - Transcribes recorded speech using Whisper (stt.py)
-- Records evaluation sessions for DeepEval
+- Records evaluation sessions
 - Preserves Qdrant retrieval metadata for evaluation
 
 Setup:
-    1. Start Ollama:
-       ollama pull qwen2.5:7b
+    1. Configure the chat provider in the root .env file.
 
     2. Install dependencies:
        pip install -r requirements.txt
@@ -60,6 +59,7 @@ load_dotenv(BASE_DIR / ".env")
 sys.path.insert(0, str(RAG_DIR))
 
 from generate import (  # noqa: E402
+    CHAT_PROVIDER,
     answer_question,
     clean_dialogue,
     warm_model,
@@ -287,7 +287,7 @@ def chat():
         }), 502
 
     # --------------------------------------------------------
-    # STREAM QWEN RESPONSE
+    # STREAM MODEL RESPONSE
     # --------------------------------------------------------
 
     def stream_response():
@@ -296,7 +296,6 @@ def chat():
 
         try:
 
-            # Preserve existing Ollama streaming behavior.
             for chunk in result["answer"]:
 
                 answer_parts.append(chunk)
@@ -358,7 +357,7 @@ def chat():
                 "type": "done",
                 "audio_url": audio_url,
 
-                # Retrieved passages used for DeepEval.
+                # Retrieved passages used to generate the reply.
                 "retrieval_context": retrieval_context,
 
                 # PDF metadata for each retrieved passage.
@@ -395,17 +394,12 @@ def chat():
 
 if __name__ == "__main__":
 
-    try:
-        elapsed = warm_model()
-
-        print(
-            f"Warmed up Ollama model in {elapsed:.1f}s"
-        )
-
-    except Exception as e:
-        print(
-            f"Model warm-up failed: {e}"
-        )
+    if CHAT_PROVIDER == "ollama":
+        try:
+            elapsed = warm_model()
+            print(f"Warmed up Ollama model in {elapsed:.1f}s")
+        except Exception as e:
+            print(f"Model warm-up failed: {e}")
 
     app.run(
         debug=True,

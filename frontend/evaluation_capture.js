@@ -4,7 +4,7 @@
  * Heal-SPACE — Evaluation Session Recorder
  * ============================================================
  *
- * Records real browser conversations for DeepEval.
+ * Records browser conversations for evaluation.
  *
  * Supports:
  * - Session creation

@@ -43,7 +43,17 @@ OLLAMA_BASE_URL = os.environ.get(
 ).rstrip("/")
 OLLAMA_TIMEOUT = int(os.environ.get("OLLAMA_TIMEOUT", "180"))
 OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "8192"))
-MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
+CHAT_PROVIDER = os.environ.get("CHAT_PROVIDER", "ollama").strip().lower()
+HOSTED_CHAT_URLS = {
+    "groq": "https://api.groq.com/openai/v1/chat/completions",
+    "openrouter": "https://openrouter.ai/api/v1/chat/completions",
+}
+CHAT_MODELS = {
+    "groq": os.environ.get("GROQ_CHAT_MODEL", "openai/gpt-oss-120b"),
+    "openrouter": os.environ.get("OPENROUTER_CHAT_MODEL", "openai/gpt-4.1"),
+    "ollama": os.environ.get("OLLAMA_MODEL", "qwen2.5:7b"),
+}
+MODEL = CHAT_MODELS.get(CHAT_PROVIDER)
 
 SYSTEM_PROMPT = (
     "You are participating in a supervised psychodrama session. You must "
@@ -205,43 +215,78 @@ def answer_question(
         messages.extend(history)
     messages.append({"role": "user", "content": current_user_message})
 
+    if CHAT_PROVIDER not in CHAT_MODELS:
+        raise RuntimeError("CHAT_PROVIDER must be groq, openrouter, or ollama.")
+
+    payload = {"model": MODEL, "messages": messages, "stream": True}
+    headers = {"Accept": "application/json"}
+    provider = "Ollama"
+    url = f"{OLLAMA_BASE_URL}/api/chat"
+    timeout = OLLAMA_TIMEOUT
+    hosted_url = HOSTED_CHAT_URLS.get(CHAT_PROVIDER)
+    if hosted_url:
+        provider = {"groq": "Groq", "openrouter": "OpenRouter"}[CHAT_PROVIDER]
+        env_prefix = CHAT_PROVIDER.upper()
+        key_variable = f"{env_prefix}_API_KEY"
+        key = os.environ.get(key_variable, "").strip()
+        if not key:
+            raise RuntimeError(f"Set {key_variable} in .env to use {provider}.")
+        url = hosted_url
+        timeout = int(os.environ.get(f"{env_prefix}_TIMEOUT", "180"))
+        headers = {"Authorization": f"Bearer {key}", "Accept": "text/event-stream"}
+        payload["temperature"] = 0.15
+        if CHAT_PROVIDER == "groq" and MODEL in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}:
+            payload["include_reasoning"] = False
+    else:
+        payload["options"] = {"temperature": 0.15, "num_ctx": OLLAMA_NUM_CTX}
+
     try:
         response = requests.post(
-            f"{OLLAMA_BASE_URL}/api/chat",
-            json={
-                "model": MODEL,
-                "messages": messages,
-                "stream": True,
-                "options": {
-                    "temperature": 0.15,
-                    "num_ctx": OLLAMA_NUM_CTX,
-                },
-            },
+            url,
+            headers=headers,
+            json=payload,
             stream=True,
-            timeout=OLLAMA_TIMEOUT,
+            timeout=timeout,
         )
         response.raise_for_status()
-    except requests.ConnectionError as exc:
-        raise RuntimeError(
-            f"Cannot connect to Ollama at {OLLAMA_BASE_URL}. Start Ollama and try again."
-        ) from exc
     except requests.HTTPError as exc:
-        detail = response.text.strip()
+        response.close()
         raise RuntimeError(
-            f"Ollama request failed ({response.status_code}): {detail}"
+            f"{provider} request failed (HTTP {response.status_code})."
         ) from exc
+    except requests.RequestException as exc:
+        raise RuntimeError(f"Could not reach {provider} for chat generation.") from exc
 
     def stream_answer() -> Iterator[str]:
-        try:
+        finish_reason = None
+        with response:
             for line in response.iter_lines(chunk_size=1):
                 if not line:
                     continue
-                chunk = json.loads(line)
-                text = chunk.get("message", {}).get("content", "")
+                if hosted_url:
+                    if not line.startswith(b"data:"):
+                        continue
+                    event = line[5:].strip()
+                    if event == b"[DONE]":
+                        return
+                    chunk = json.loads(event)
+                    if chunk.get("error"):
+                        raise RuntimeError(f"{provider} reported a streaming error.")
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    choice = choices[0]
+                    finish_reason = choice.get("finish_reason") or finish_reason
+                    text = (choice.get("delta") or {}).get("content")
+                else:
+                    chunk = json.loads(line)
+                    if chunk.get("error"):
+                        raise RuntimeError("Ollama reported a streaming error.")
+                    text = chunk.get("message", {}).get("content", "")
                 if text:
                     yield text
-        finally:
-            response.close()
+        if hosted_url and not finish_reason:
+            raise RuntimeError(f"{provider} stream ended before the reply was complete.")
 
     return {
         "answer": stream_answer(),
