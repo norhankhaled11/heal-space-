@@ -190,6 +190,7 @@ def extract_retrieval_metadata(result):
                 score = None
 
         retrieval_sources.append({
+            "passage_id": hit.get("passage_id"),
             "source": hit.get("source"),
             "page": hit.get("page"),
             "score": score,

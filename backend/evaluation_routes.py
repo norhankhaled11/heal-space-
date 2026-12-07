@@ -25,11 +25,14 @@ import json
 import math
 import uuid
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
 
 from flask import Blueprint, jsonify, request
+
+from psychodrama_adherence import LABEL, MODEL, evaluate_reply, missing_passage_ids, summarize
 
 
 # ============================================================
@@ -55,6 +58,7 @@ SESSIONS_DIR.mkdir(
 
 # Protect read-modify-write operations from concurrent requests.
 session_lock = Lock()
+scoring_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="adherence")
 
 
 # ============================================================
@@ -164,6 +168,75 @@ def save_session(data):
     temp_path.replace(path)
 
 
+def scoring_context(session, turn_index):
+    turn = session["turns"][turn_index]
+    retrieved_passages = [
+        {"id": source.get("passage_id") or None, "text": source["matched_text"]}
+        for source in turn.get("retrieval_sources", []) if source.get("matched_text")
+    ]
+    if not retrieved_passages:
+        retrieved_passages = [
+            {"id": None, "text": passage}
+            for passage in turn.get("retrieval_context", [])
+        ]
+    return {
+        "assigned_character": session["character"],
+        "scenario_and_established_facts": session["background"],
+        "prior_dialogue": [
+            {"client": previous["user"], "avatar": previous["assistant"]}
+            for previous in session["turns"][:turn_index]
+        ],
+        "therapist_goal": session.get("therapist_goal", ""),
+        "therapist_directions": turn.get("therapist_directions", ""),
+        "latest_client_message": turn["user"],
+        "final_avatar_reply": turn["assistant"],
+        "retrieved_passages": retrieved_passages,
+        "expected_passage_ids": turn.get("expected_passage_ids", []),
+    }
+
+
+def score_turn(session_id, turn_id, context):
+    try:
+        result = evaluate_reply(context)
+    except RuntimeError as exc:
+        result = {"status": "failed", "error": str(exc)}
+    missing = missing_passage_ids(context)
+    result.update(
+        label=LABEL, model=MODEL, evaluated_at=now(),
+        retrieval_miss=bool(missing), missing_passage_ids=missing,
+    )
+
+    with session_lock:
+        session = load_session(session_id)
+        if session is None:
+            return
+        for turn in session["turns"]:
+            if turn.get("turn_id") == turn_id:
+                if turn["psychodrama_adherence"]["status"] == "pending":
+                    turn["psychodrama_adherence"] = result
+                    session["psychodrama_adherence"] = summarize(session["turns"])
+                    save_session(session)
+                return
+
+
+@bp.record_once
+def resume_pending_scores(state):
+    """Resume saved work if the server stopped after recording a reply."""
+    with session_lock:
+        for path in sorted(SESSIONS_DIR.glob("*.json")):
+            try:
+                session = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                state.app.logger.warning("Could not read session file %s", path.name)
+                continue
+            for index, turn in enumerate(session.get("turns", [])):
+                if (turn.get("psychodrama_adherence") or {}).get("status") == "pending":
+                    scoring_worker.submit(
+                        score_turn, session["session_id"], turn["turn_id"],
+                        scoring_context(session, index),
+                    )
+
+
 def clean_score(value):
     """Convert Qdrant scores to finite JSON-safe numbers."""
     if value is None or isinstance(value, bool):
@@ -236,6 +309,7 @@ def clean_retrieval_sources(raw_sources):
             continue
 
         sources.append({
+            "passage_id": safe_text(item.get("passage_id")),
             "source": safe_text(
                 item.get("source")
             ),
@@ -303,6 +377,7 @@ def start_evaluation_session():
     therapist_goal = safe_text(
         payload.get("therapist_goal")
     ).strip()
+    therapist_directions = safe_text(payload.get("therapist_directions")).strip()
 
     if not character:
         return jsonify({
@@ -333,7 +408,9 @@ def start_evaluation_session():
             "background": background,
             "diagnosis": diagnosis,
             "therapist_goal": therapist_goal,
+            "therapist_directions": therapist_directions,
             "turns": [],
+            "psychodrama_adherence": summarize([]),
         }
 
         save_session(data)
@@ -369,6 +446,10 @@ def save_evaluation_turn():
             "error": "A valid session UUID is required."
         }), 400
 
+    turn_id = valid_session_id(payload.get("turn_id"))
+    if not turn_id:
+        return jsonify({"error": "A valid turn UUID is required."}), 400
+
     user = safe_text(
         payload.get("user")
     ).strip()
@@ -400,6 +481,14 @@ def save_evaluation_turn():
         payload.get("retrieval_sources", [])
     )
 
+    expected_passage_ids = payload.get("expected_passage_ids", [])
+    if not isinstance(expected_passage_ids, list) or any(
+        type(item) not in (str, int) or not str(item).strip()
+        for item in expected_passage_ids
+    ):
+        return jsonify({"error": "Expected passage IDs must be a list of IDs."}), 400
+    expected_passage_ids = list(dict.fromkeys(str(item).strip() for item in expected_passage_ids))
+
     # Debug information for the current integration.
     print(
         "[EVAL] Incoming turn:",
@@ -417,24 +506,50 @@ def save_evaluation_turn():
                 "error": "Evaluation session not found."
             }), 404
 
+        for turn in data["turns"]:
+            if turn.get("turn_id") == turn_id:
+                if (turn["user"], turn["assistant"]) != (user, assistant):
+                    return jsonify({"error": "Turn ID already has different text."}), 409
+                return jsonify({
+                    "ok": True,
+                    "session_id": session_id,
+                    "turn_id": turn_id,
+                    "recorded_turns": len(data["turns"]),
+                })
+
         if data.get("finished_at") is not None:
             return jsonify({
                 "error": "This evaluation session is finished."
             }), 409
 
         data["turns"].append({
+            "turn_id": turn_id,
             "user": user,
             "assistant": assistant,
+            "therapist_directions": safe_text(
+                payload.get("therapist_directions", data.get("therapist_directions"))
+            ).strip(),
             "retrieval_context": retrieval_context,
             "retrieval_sources": retrieval_sources,
+            "expected_passage_ids": expected_passage_ids,
             "recorded_at": now(),
+            "psychodrama_adherence": {"status": "pending"},
         })
 
         recorded_turns = len(
             data["turns"]
         )
 
+        context = scoring_context(data, recorded_turns - 1)
+        missing = missing_passage_ids(context)
+        data["turns"][-1]["psychodrama_adherence"].update(
+            retrieval_miss=bool(missing), missing_passage_ids=missing,
+        )
+        data["psychodrama_adherence"] = summarize(data["turns"])
         save_session(data)
+        scoring_worker.submit(
+            score_turn, session_id, turn_id, context
+        )
 
     print(
         f"[EVAL] Saved turn {recorded_turns}",
@@ -444,6 +559,7 @@ def save_evaluation_turn():
     return jsonify({
         "ok": True,
         "session_id": session_id,
+        "turn_id": turn_id,
         "recorded_turns": recorded_turns,
         "retrieval_context_count": len(
             retrieval_context

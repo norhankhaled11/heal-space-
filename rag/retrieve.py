@@ -89,6 +89,7 @@ def retrieve(query: str, top_k: int = 5, dedupe_parents: bool = True) -> list[di
 
         parent = parents.get(parent_id)
         results.append({
+            "passage_id": str(hit.id),
             "score": hit.score,
             "source": payload["source"],
             "page": payload["page"],

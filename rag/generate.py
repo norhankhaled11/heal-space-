@@ -134,7 +134,8 @@ def build_context_block(hits: list[dict]) -> str:
     parts = []
     for i, hit in enumerate(hits, start=1):
         parts.append(
-            f"[{i}] Source: {hit['source']} (p.{hit['page']})\n{hit['matched_text']}"
+            f"[{i}] Passage ID: {hit['passage_id']} | "
+            f"Source: {hit['source']} (p.{hit['page']})\n{hit['matched_text']}"
         )
     return "\n\n".join(parts)
 

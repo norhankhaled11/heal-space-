@@ -204,6 +204,7 @@ window.HealEval = (() => {
         );
 
         return enqueue("turn", {
+            turn_id: crypto.randomUUID(),
             user: user,
             assistant: assistant,
             retrieval_context: context,
