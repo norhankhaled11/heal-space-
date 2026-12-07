@@ -62,6 +62,8 @@ from generate import (  # noqa: E402
     CHAT_PROVIDER,
     answer_question,
     clean_dialogue,
+    normalize_voice_tags,
+    strip_voice_tags,
     warm_model,
 )
 
@@ -294,17 +296,30 @@ def chat():
     def stream_response():
 
         answer_parts = []
+        pending_display = ""
 
         try:
 
             for chunk in result["answer"]:
 
                 answer_parts.append(chunk)
+                pending_display += chunk
+
+                # Voice tags may span any number of model chunks.
+                opening = pending_display.rfind("[")
+                if opening > pending_display.rfind("]"):
+                    display_text = strip_voice_tags(pending_display[:opening])
+                    pending_display = pending_display[opening:]
+                else:
+                    display_text = strip_voice_tags(pending_display)
+                    pending_display = ""
+                if not display_text:
+                    continue
 
                 yield json.dumps(
                     {
                         "type": "chunk",
-                        "text": chunk,
+                        "text": display_text,
                     },
                     ensure_ascii=False,
                 ) + "\n"
@@ -327,9 +342,8 @@ def chat():
         # CLEAN FINAL RESPONSE
         # ----------------------------------------------------
 
-        answer = clean_dialogue(
-            "".join(answer_parts)
-        )
+        speech_text = normalize_voice_tags(clean_dialogue("".join(answer_parts)))
+        display_text = clean_dialogue(strip_voice_tags(speech_text))
 
         # ----------------------------------------------------
         # GENERATE AUDIO USING CHATTERBOX
@@ -338,7 +352,7 @@ def chat():
         audio_url = None
 
         try:
-            audio_filename = generate_speech(answer)
+            audio_filename = generate_speech(speech_text)
 
             audio_url = (
                 f"/audio/{audio_filename}"
@@ -356,7 +370,9 @@ def chat():
         yield json.dumps(
             {
                 "type": "done",
+                "text": display_text,
                 "audio_url": audio_url,
+                "chat_model": result.get("model_used"),
 
                 # Retrieved passages used to generate the reply.
                 "retrieval_context": retrieval_context,

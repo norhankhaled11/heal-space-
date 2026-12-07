@@ -21,6 +21,7 @@ let voiceReplyText = "";
 
 let voiceRetrievalContext = [];
 let voiceRetrievalSources = [];
+let voiceChatModel = null;
 let voiceAudioUrl = null;
 
 let voiceFinalized = false;
@@ -64,7 +65,8 @@ function commitVoiceTurn() {
         voiceTranscript,
         voiceReplyText,
         voiceRetrievalContext,
-        voiceRetrievalSources
+        voiceRetrievalSources,
+        voiceChatModel
     );
 
     if (voiceAudioUrl) {
@@ -104,6 +106,7 @@ function startVoiceReply(transcript) {
     voiceReplyText = "";
     voiceRetrievalContext = [];
     voiceRetrievalSources = [];
+    voiceChatModel = null;
     voiceAudioUrl = null;
     voiceHistoryCommitted = false;
 
@@ -138,6 +141,7 @@ function startVoiceReply(transcript) {
 
         voiceRetrievalSources =
             result.retrievalSources || [];
+        voiceChatModel = result.chatModel;
 
         voiceReplyComplete = true;
 

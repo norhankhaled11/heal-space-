@@ -1,70 +1,53 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>New Session</title>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#edf0e9">
+    <title>New session | Heal Space</title>
     <link rel="stylesheet" href="style.css">
 </head>
-
-<body>
-
-    <main class="app">
-
-        <section class="chat-card">
-
-            <header class="topbar">
-
+<body class="setup-page">
+    <main class="app setup-app">
+        <div class="workspace setup-workspace">
+            <aside class="setup-aside" aria-label="Heal Space">
                 <div class="brand">
+                    <span class="brand-icon" aria-hidden="true"></span>
+                    <span>Heal Space</span>
+                </div>
+                <div class="scene-art" aria-hidden="true">
+                    <div class="scene-orbit"></div>
+                    <div class="scene-disc scene-disc-one"></div>
+                    <div class="scene-disc scene-disc-two"></div>
+                </div>
+                <p class="setup-aside-note">A space for guided psychodrama.</p>
+            </aside>
+            <section class="setup-content" aria-labelledby="setup-title">
+                <header class="setup-heading">
+                    <h1 id="setup-title">Set the scene</h1>
+                    <p>Define who the avatar should play and what brings you into the conversation.</p>
+                </header>
 
-                    <div class="brand-icon">
-                        ✦
+                <form class="setup-form" id="setupForm">
+                    <div class="field">
+                        <label for="roleToPlay">Person the AI should play</label>
+                        <textarea id="roleToPlay" rows="2" placeholder="e.g. An older sister who offers practical help and avoids emotional conversations" required></textarea>
                     </div>
 
-                    <div>
-                        <h1>New Session</h1>
-
-                        <span class="status">
-                            <span></span>
-                            Set up your scenario
-                        </span>
+                    <div class="field">
+                        <label for="background">Background story</label>
+                        <textarea id="background" rows="4" placeholder="Where does the scene take place, what happened, and what would you like to talk about?" required></textarea>
                     </div>
 
-                </div>
+                    <div class="field">
+                        <label for="diagnosis">Diagnosis</label>
+                        <textarea id="diagnosis" rows="2" placeholder="Enter the diagnosis or write &ldquo;None specified&rdquo;" required></textarea>
+                    </div>
 
-            </header>
-
-            <form class="setup-form" id="setupForm">
-
-                <div class="field">
-                    <label for="roleToPlay">Person the AI should play</label>
-                    <textarea id="roleToPlay" rows="2"
-                        placeholder="e.g. The patient's mother — emotionally distant, avoids the past, feels guilty but struggles to show affection"
-                        required></textarea>
-                </div>
-
-                <div class="field">
-                    <label for="background">Background story</label>
-                    <textarea id="background" rows="8"
-                        placeholder="Describe the patient's situation -- who they need to speak to, what happened, and the relevant history..."
-                        required></textarea>
-                </div>
-
-                <div class="field">
-                    <label for="diagnosis">Diagnosis</label>
-                    <textarea id="diagnosis" rows="3"
-                        placeholder="e.g. Complex PTSD with an anxious-preoccupied attachment style, secondary to chronic childhood emotional neglect"
-                        required></textarea>
-                </div>
-
-                <button type="submit" class="start-btn">Start Session</button>
-
-            </form>
-
-        </section>
-
+                    <button type="submit" class="start-btn">Start session <span aria-hidden="true">&rarr;</span></button>
+                </form>
+            </section>
+        </div>
     </main>
 
     <script>
@@ -91,5 +74,4 @@
     </script>
 
 </body>
-
 </html>

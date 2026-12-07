@@ -25,6 +25,10 @@ let evaluationFinished = false;
 if (!background || !roleToPlay) {
     window.location.replace("index.html");
 } else {
+    document.getElementById("sceneRole").textContent = roleToPlay;
+    document.getElementById("sceneBackground").textContent = background;
+    document.querySelector(".scene-notes").open = window.matchMedia("(min-width: 761px)").matches;
+
     // Start recording the same session entered in the UI.
     window.HealEval.start({
         character: roleToPlay,

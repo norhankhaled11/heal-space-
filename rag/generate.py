@@ -121,6 +121,20 @@ COMMA_BOUNDARIES = ",،"
 TTS_QUEUE_SIZE = 3
 STREAM_QUEUE_POLL_SECONDS = 0.1
 
+VOICE_TAG = re.compile(
+    r"\[[ \t]*(laugh|chuckle|sigh|gasp|groan|sniff|shush|cough|clear[ \t]+throat)[ \t]*\]",
+    re.IGNORECASE,
+)
+
+
+def normalize_voice_tags(text: str) -> str:
+    return VOICE_TAG.sub(lambda match: "[" + " ".join(match[1].lower().split()) + "]", text)
+
+
+def strip_voice_tags(text: str) -> str:
+    return VOICE_TAG.sub("", text)
+
+
 def clean_dialogue(answer: str) -> str:
     """Remove common stage-direction formatting from a small local model."""
     answer = re.sub(r"\([^)]*\)", "", answer)
@@ -284,16 +298,20 @@ def answer_question(
                     if chunk.get("error"):
                         raise RuntimeError("Ollama reported a streaming error.")
                     text = chunk.get("message", {}).get("content", "")
+                reported_model = chunk.get("model")
+                if isinstance(reported_model, str) and reported_model.strip():
+                    result["model_used"] = reported_model.strip()
                 if text:
                     yield text
         if hosted_url and not finish_reason:
             raise RuntimeError(f"{provider} stream ended before the reply was complete.")
 
-    return {
+    result: AnswerResult = {
         "answer": stream_answer(),
         "sources": hits,
         "model_used": MODEL,
     }
+    return result
 
 
 def main():

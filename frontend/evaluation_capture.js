@@ -148,7 +148,8 @@ window.HealEval = (() => {
         user,
         assistant,
         retrievalContext = [],
-        retrievalSources = []
+        retrievalSources = [],
+        chatModel = null
     ) {
 
         if (!sessionId) {
@@ -209,6 +210,7 @@ window.HealEval = (() => {
             assistant: assistant,
             retrieval_context: context,
             retrieval_sources: sources,
+            chat_model: chatModel,
         });
     }
 

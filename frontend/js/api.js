@@ -146,7 +146,7 @@ async function requestReply(
         // CLEAN THE FINAL RESPONSE
         // ====================================
 
-        answer = cleanDialogue(answer);
+        answer = cleanDialogue(completion.text ?? answer);
         answerBubble.textContent = answer;
 
         const retrievalContext = Array.isArray(
@@ -156,6 +156,7 @@ async function requestReply(
         const retrievalSources = Array.isArray(
             completion.retrieval_sources
         ) ? completion.retrieval_sources : [];
+        const chatModel = completion.chat_model ?? null;
 
         // ====================================
         // SAVE COMPLETED TEXT EXCHANGE
@@ -179,7 +180,8 @@ async function requestReply(
                     userText,
                     answer,
                     retrievalContext,
-                    retrievalSources
+                    retrievalSources,
+                    chatModel
                 );
             }
         }
@@ -197,6 +199,7 @@ async function requestReply(
             audioUrl: completion.audio_url || null,
             retrievalContext,
             retrievalSources,
+            chatModel,
         };
 
     } catch (error) {

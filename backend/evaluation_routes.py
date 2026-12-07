@@ -410,6 +410,7 @@ def start_evaluation_session():
             "therapist_goal": therapist_goal,
             "therapist_directions": therapist_directions,
             "turns": [],
+            "chat_models": [],
             "psychodrama_adherence": summarize([]),
         }
 
@@ -526,6 +527,7 @@ def save_evaluation_turn():
             "turn_id": turn_id,
             "user": user,
             "assistant": assistant,
+            "chat_model": safe_text(payload.get("chat_model")).strip() or None,
             "therapist_directions": safe_text(
                 payload.get("therapist_directions", data.get("therapist_directions"))
             ).strip(),
@@ -539,6 +541,9 @@ def save_evaluation_turn():
         recorded_turns = len(
             data["turns"]
         )
+        data["chat_models"] = list(dict.fromkeys(
+            turn["chat_model"] for turn in data["turns"] if turn.get("chat_model")
+        ))
 
         context = scoring_context(data, recorded_turns - 1)
         missing = missing_passage_ids(context)

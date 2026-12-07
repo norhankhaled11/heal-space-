@@ -1,85 +1,74 @@
 <!doctype html>
 <html lang="en">
-
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-  <title>Heal-SPACE | AI Chat</title>
-
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edf0e9">
+  <title>Session | Heal Space</title>
+  <link rel="stylesheet" href="style.css">
 </head>
-
-<body>
-
-  <main class="app">
-    <section class="chat-card">
-
-      <!-- Header -->
+<body class="chat-page">
+  <main class="app chat-app">
+    <section class="workspace chat-card" aria-label="Heal Space session">
       <header class="topbar">
-
         <div class="brand">
-          <div class="brand-icon">✦</div>
-
-          <div>
-            <h1>AI Chat</h1>
-
-            <span class="status">
-              <span></span>
-              Online
-            </span>
-          </div>
+          <span class="brand-icon" aria-hidden="true"></span>
+          <span>Heal Space</span>
         </div>
-
-        <button class="end-session-btn" id="endSessionButton" onclick="endSession()">
-          End Session
-        </button>
-
-        <button class="icon-btn" title="New chat" onclick="newChat()">
-          ＋
-        </button>
-
+        <div class="session-actions">
+          <button type="button" class="new-chat-btn" onclick="newChat()">
+            <span aria-hidden="true">+</span> New chat
+          </button>
+          <button type="button" class="end-session-btn" id="endSessionButton" onclick="endSession()">
+            End session
+          </button>
+        </div>
       </header>
 
-      <!-- Conversation -->
-      <div class="messages" id="messages"></div>
+      <div class="session-layout">
+        <aside class="session-aside" aria-label="Session context">
+          <details class="scene-notes">
+            <summary>Scene notes</summary>
+            <dl>
+              <dt>Avatar role</dt>
+              <dd id="sceneRole"></dd>
+              <dt>Background story</dt>
+              <dd id="sceneBackground"></dd>
+            </dl>
+          </details>
+        </aside>
 
-      <!-- Message input -->
-      <div class="input-area">
+        <section class="conversation" aria-label="Conversation">
+          <div class="messages" id="messages" role="log" aria-label="Chat messages" tabindex="0">
+            <div class="welcome">
+              <span class="brand-icon welcome-icon" aria-hidden="true"></span>
+              <h1>Begin the conversation</h1>
+              <p>Type a message or use the microphone to speak to the avatar.</p>
+            </div>
+          </div>
 
-        <div class="input-row">
-
-          <textarea id="messageInput" rows="1" placeholder="Start the conversation..."
-            onkeydown="handleKey(event)"></textarea>
-
-          <button class="mic-btn" id="micButton" title="Record voice">
-            <span id="micIcon">🎤</span>
-          </button>
-
-          <button class="send-btn" id="sendButton" onclick="sendMessage()" title="Send">
-            <span>↑</span>
-          </button>
-
-        </div>
-
-        <div class="input-footer">
-          Press Enter to send · Shift + Enter for a new line
-        </div>
-
+          <div class="input-area">
+            <div class="input-row">
+              <textarea id="messageInput" rows="1" placeholder="Write a message&hellip;" aria-label="Message"
+                onkeydown="handleKey(event)"></textarea>
+              <button type="button" class="mic-btn" id="micButton" title="Start or stop recording" aria-label="Start or stop recording">
+                <span id="micIcon" aria-hidden="true">&#127908;</span>
+              </button>
+              <button type="button" class="send-btn" id="sendButton" onclick="sendMessage()" title="Send message" aria-label="Send message">
+                <span aria-hidden="true">&uarr;</span>
+              </button>
+            </div>
+            <p class="input-footer">Enter to send <span aria-hidden="true">&middot;</span> Shift + Enter for a new line</p>
+          </div>
+        </section>
       </div>
-
     </section>
   </main>
 
-  <!-- Evaluation recorder -->
   <script src="evaluation_capture.js"></script>
-
-  <!-- Application scripts: loading order matters -->
   <script src="js/session.js"></script>
   <script src="js/chat.js"></script>
   <script src="js/api.js"></script>
   <script src="js/voice.js"></script>
-
 </body>
-
 </html>
