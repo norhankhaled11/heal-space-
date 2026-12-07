@@ -5,3 +5,4 @@
 2026-11-26 16:22 | model: qwen2.5:7b | avg latency: 83.71s | replies counted: 4
 2026-11-26 16:55 | model: qwen2.5:7b | avg latency: 88.25s | replies counted: 4
 2026-12-07 12:15 | model: qwen2.5:7b | avg latency: 86.29s | replies counted: 4
+2026-12-07 22:24 | model: qwen2.5:7b | avg latency: 45.61s | replies counted: 3
