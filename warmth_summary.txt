@@ -1,5 +1,5 @@
 HEALSPACE - WARMTH SUMMARY
-Generated: 2026-11-26 17:07
+Generated: 2026-12-07 12:35
 Score per reply: net warmth = warm - cold (-1..+1); Warmth Index = 50 x (1 + net warmth) (0..100)
 Session verdict: WARM if average index >= 60 (net >= +0.2), COLD if <= 40 (net <= -0.2), otherwise NEUTRAL
 ==============================================================================
@@ -20,4 +20,22 @@ Session 20261126-165632  |  5 replies  |  2026-11-26T16:57:22 -> 2026-11-26T17:0
   Replies: 3 warm, 2 neutral, 0 cold, 0 toxic
   Coldest reply (55.6): "I know, honey. I wish I could go back and do things diffe..."
   Warmest reply (99.0): "I'm here now. You can say it. I'm sorry it took so long f..."
+  Note: only 5 replies; averages are more reliable with 8-10+.
+
+Session 20261207-115724  |  1 replies  |  2026-12-07T11:58:39 -> 2026-12-07T11:58:39
+  Model: qwen2.5:7b
+  Role:  Worked multiple jobs, frequently emotionally unavailable, left the ...
+  Average net warmth: +0.17  ->  Warmth Index 58.4  ->  NEUTRAL session
+  Replies: 0 warm, 1 neutral, 0 cold, 0 toxic
+  Coldest reply (58.4): "I... I had to work to keep things going. You know that. [..."
+  Warmest reply (58.4): "I... I had to work to keep things going. You know that. [..."
+  Note: only 1 replies; averages are more reliable with 8-10+.
+
+Session 20261207-121801  |  5 replies  |  2026-12-07T12:19:09 -> 2026-12-07T12:27:03
+  Model: qwen2.5:7b
+  Role:  Worked multiple jobs, frequently emotionally unavailable, left the ...
+  Average net warmth: +0.55  ->  Warmth Index 77.3  ->  WARM session
+  Replies: 3 warm, 2 neutral, 0 cold, 0 toxic
+  Coldest reply (54.2): "I... I had to work hard to keep things going. You needed ..."
+  Warmest reply (96.6): "I'm here. You can say it. [sigh] It's okay to feel what y..."
   Note: only 5 replies; averages are more reliable with 8-10+.
