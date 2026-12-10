@@ -27,9 +27,6 @@
             </div>
           </div>
 
-          <button class="icon-btn" title="New chat" onclick="newChat()">
-            ＋
-          </button>
         </header>
 
         <!-- Chat Messages -->
@@ -268,18 +265,6 @@
         messages.scrollTop = messages.scrollHeight;
 
         return message;
-      }
-
-      /*
-       * Leave this session and set up a new one.
-       */
-      function newChat() {
-        if (activeRequestController) activeRequestController.abort();
-        sessionStorage.removeItem("background");
-        sessionStorage.removeItem("diagnosis");
-        sessionStorage.removeItem("roleToPlay");
-
-        window.location.href = "index.html";
       }
 
       function escapeHtml(text) {

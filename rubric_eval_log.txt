@@ -1,0 +1,13 @@
+Scoring 3 replies with judge model mistral:7b...
+  1/3 session 20261208-101531 turn 1: 10/10 [ok] (81.7s)
+  2/3 session 20261208-101531 turn 2: 9/10 [ok] (55.7s)
+  3/3 session 20261208-101531 turn 3: 10/10 [ok] (56.8s)
+Results: rubric_results.csv, rubric_summary.txt
+Scoring 5 replies with judge model mistral:7b...
+  1/5 session 20261208-103954 turn 1: 10/10 [ok] (75.8s)
+  2/5 session 20261208-103954 turn 2: 10/10 [ok] (57.0s)
+  3/5 session 20261208-103954 turn 3: 10/10 [ok] (64.2s)
+  4/5 session 20261208-103954 turn 4: 10/10 [ok] (58.3s)
+  5/5 session 20261208-103954 turn 5: 10/10 [ok] (59.0s)
+Results: rubric_results.csv, rubric_summary.txt
+

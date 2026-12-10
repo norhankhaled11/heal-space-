@@ -99,6 +99,52 @@ def _log_turn(session_id, role_to_play, patient_message, reply):
         print(f"Writing session_transcripts.csv failed: {e}")
 
 
+# ===== RUBRIC EVALUATION (scored when the app is stopped) =====
+# Each finished exchange is also appended to session_eval_log.jsonl with the
+# context an LLM judge needs: the character, background, earlier turns and the
+# passages RAG retrieved. It is written after the reply has been sent, so the
+# patient never waits for it. Scoring (eval/rubric_eval.py) only starts when
+# the app is stopped with Ctrl+C. Set RUBRIC_EVAL=off to turn it off.
+EVAL_LOG = Path(__file__).parent.parent / "session_eval_log.jsonl"
+RUBRIC_EVAL = os.environ.get("RUBRIC_EVAL", "on").strip().lower()
+RUBRIC_SCORER = Path(__file__).parent.parent / "eval" / "rubric_eval.py"
+RUBRIC_EVAL_LOG = Path(__file__).parent.parent / "rubric_eval_log.txt"
+
+_eval_lock = threading.Lock()
+
+
+def _log_eval_turn(session_id, turn, role_to_play, background, diagnosis,
+                   directions, history, patient_message, reply, sources):
+    """Append one exchange with its full context to session_eval_log.jsonl."""
+    try:
+        record = {
+            "timestamp": datetime.now().isoformat(timespec="seconds"),
+            "session_id": session_id,
+            "turn": turn,
+            "model": os.environ.get("OLLAMA_MODEL", "qwen2.5:7b"),
+            "role_to_play": role_to_play,
+            "background": background or "",
+            "diagnosis": diagnosis or "",
+            "therapist_directions": directions or "",
+            "history": history,
+            "patient_message": patient_message,
+            "reply": reply,
+            "retrieved": [
+                {
+                    "source": hit.get("source"),
+                    "page": hit.get("page"),
+                    "matched_text": hit.get("matched_text", ""),
+                }
+                for hit in sources
+            ],
+        }
+        with _eval_lock:
+            with open(EVAL_LOG, "a", encoding="utf-8") as f:
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception as e:
+        print(f"Writing session_eval_log.jsonl failed: {e}")
+
+
 # ===== LATENCY LOGGING: average /chat response time per session =====
 # Restored from Veronia's logger (commit 15b85f2), same output format.
 # A "session" here is one run of app.py: one line per run, updated after
@@ -205,6 +251,7 @@ def chat():
     background = data.get("background")
     diagnosis = data.get("diagnosis")
     role_to_play = (data.get("role_to_play") or "").strip()
+    directions = (data.get("therapist_directions") or "").strip()
 
     if not user_message:
         return jsonify({"error": "No message provided."}), 400
@@ -212,6 +259,7 @@ def chat():
         return jsonify({"error": "The person to play is required."}), 400
 
     session_id = _resolve_session_id(data, history)
+    turn = sum(1 for m in history if m.get("role") == "user") + 1
 
     try:
         result = answer_question(
@@ -267,6 +315,11 @@ def chat():
             ensure_ascii=False,
         ) + "\n"
 
+        # The reply is already on screen; save its context for the rubric judge.
+        _log_eval_turn(session_id, turn, role_to_play, background, diagnosis,
+                       directions, history, user_message, answer,
+                       result["sources"])
+
     response = Response(
         stream_with_context(stream_response()),
         mimetype="application/x-ndjson",
@@ -274,6 +327,28 @@ def chat():
     response.headers["Cache-Control"] = "no-cache"
     response.headers["X-Accel-Buffering"] = "no"
     return response
+
+
+# ===== RUBRIC SCORING ON SHUTDOWN =====
+def _start_rubric_scoring():
+    """When the app is stopped (Ctrl+C), score every reply not scored yet in
+    a separate process, so Chatterbox and Whisper are already unloaded."""
+    if RUBRIC_EVAL == "off" or not EVAL_LOG.exists():
+        return
+    try:
+        import subprocess
+
+        log = open(RUBRIC_EVAL_LOG, "a", encoding="utf-8")
+        subprocess.Popen(
+            [sys.executable, "-u", str(RUBRIC_SCORER)],  # -u: log progress live
+            env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
+        print("Rubric evaluation of any unscored replies is running "
+              "(rubric_results.csv / rubric_summary.txt).")
+    except Exception as e:
+        print(f"Could not start rubric scoring: {e}")
 
 
 # ===== AUTOMATIC WARMTH SCORING ON SHUTDOWN =====
@@ -324,4 +399,5 @@ if __name__ == "__main__":
         app.run(debug=True, port=5000, use_reloader=False)
     finally:
         # Runs when the app is stopped with Ctrl+C.
+        _start_rubric_scoring()
         _start_warmth_scoring()
