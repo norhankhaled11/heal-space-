@@ -2,3 +2,9 @@
 2026-11-06 18:24 | model: qwen2.5:7b | avg latency: 101.85s | replies counted: 2
 2026-11-06 18:52 | model: qwen2.5:7b | avg latency: 94.54s | replies counted: 4
 2026-11-09 20:52 | model: llama3.1:8b | avg latency: 58.58s | replies counted: 4
+2026-11-26 16:22 | model: qwen2.5:7b | avg latency: 83.71s | replies counted: 4
+2026-11-26 16:55 | model: qwen2.5:7b | avg latency: 88.25s | replies counted: 4
+2026-12-07 12:15 | model: qwen2.5:7b | avg latency: 86.29s | replies counted: 4
+2026-12-07 22:24 | model: qwen2.5:7b | avg latency: 45.61s | replies counted: 3
+2026-12-08 10:13 | model: qwen2.5:7b | avg latency: 45.25s | replies counted: 2
+2026-12-08 10:38 | model: qwen2.5:7b | avg latency: 53.54s | replies counted: 4

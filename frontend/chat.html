@@ -71,4 +71,300 @@
   <script src="js/api.js"></script>
   <script src="js/voice.js"></script>
 </body>
+          <div class="input-footer">
+            Press Enter to send · Shift + Enter for a new line
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const input = document.getElementById("messageInput");
+
+      const messages = document.getElementById("messages");
+
+      const sendButton = document.getElementById("sendButton");
+
+      const background = sessionStorage.getItem("background");
+      const diagnosis = sessionStorage.getItem("diagnosis");
+      const roleToPlay = sessionStorage.getItem("roleToPlay");
+
+      // no setup done -- send them back to fill out the form first
+      if (!background || !roleToPlay) {
+        window.location.href = "index.html";
+      }
+
+      let conversationHistory = [];
+      let requestInProgress = false;
+      let activeRequestController = null;
+
+      function handleKey(event) {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+
+          sendMessage();
+        }
+      }
+
+      /*
+       * Send the user's typed message.
+       */
+      async function sendMessage() {
+        if (requestInProgress || isRecording) return;
+
+        const text = input.value.trim();
+
+        if (!text) return;
+
+        addMessage(text, "user");
+
+        input.value = "";
+
+        await requestReply(text);
+      }
+
+      /*
+       * Call the backend. userText === "" is the special case used once,
+       * on page load, to make the other person speak first.
+       */
+      async function requestReply(
+        userText,
+        {
+          bubble = null,
+          controller = new AbortController(),
+          commitHistory = true,
+          lockInput = true,
+          playAudio = true,
+        } = {},
+      ) {
+        if (lockInput && requestInProgress) return null;
+
+        if (lockInput) {
+          requestInProgress = true;
+          input.disabled = true;
+          sendButton.disabled = true;
+          micButton.disabled = true;
+        }
+        activeRequestController = controller;
+        const thinkingBubble = bubble || addMessage("...", "bot");
+        const answerBubble = thinkingBubble.querySelector(".bubble");
+        let answer = "";
+
+        try {
+          if (window.location.protocol === "file:") {
+            throw new Error(
+              "This page was opened directly from disk. Start Flask from the backend folder and open http://localhost:5000/chat.html.",
+            );
+          }
+
+          const response = await fetch("/chat", {
+            method: "POST",
+            signal: controller.signal,
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              message: userText,
+              history: conversationHistory,
+              background: background,
+              diagnosis: diagnosis,
+              role_to_play: roleToPlay,
+            }),
+          });
+
+          if (!response.ok) {
+            const body = await response.text();
+            let detail = body || response.statusText;
+            if (response.headers.get("content-type")?.includes("application/json")) {
+              try {
+                detail = JSON.parse(body).error || detail;
+              } catch {
+                // Keep the response body when an upstream returns invalid JSON.
+              }
+            }
+            throw new Error(`Chat request failed (${response.status}): ${detail}`);
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let pending = "";
+          let completion = {};
+
+          function handleEvent(line) {
+            if (!line.trim()) return;
+            const event = JSON.parse(line);
+            if (event.type === "chunk") {
+              // Collect the streamed text silently. The bubble keeps showing
+              // "..." so the text appears together with the cloned voice.
+              answer += event.text;
+            } else if (event.type === "error") {
+              throw new Error(event.error);
+            } else if (event.type === "done") {
+              completion = event;
+            }
+          }
+
+          while (true) {
+            const { value, done } = await reader.read();
+            pending += decoder.decode(value || new Uint8Array(), { stream: !done });
+            const lines = pending.split("\n");
+            pending = lines.pop();
+            lines.forEach(handleEvent);
+            if (done) break;
+          }
+          handleEvent(pending);
+
+          answer = cleanDialogue(answer);
+          if (commitHistory) {
+            if (userText) {
+              conversationHistory.push({ role: "user", content: userText });
+            }
+            conversationHistory.push({ role: "assistant", content: answer });
+          }
+
+          // Show the full text and start the voice together.
+          if (playAudio) {
+            answerBubble.textContent = answer;
+            messages.scrollTop = messages.scrollHeight;
+            if (completion.audio_url) {
+              const audio = new Audio(completion.audio_url);
+              audio
+                .play()
+                .catch((err) => console.warn("Audio autoplay blocked:", err));
+            }
+          }
+          return { answer, audioUrl: completion.audio_url || null };
+        } catch (err) {
+          if (controller.signal.aborted) return null;
+          console.error(err);
+          answerBubble.textContent = `Something went wrong: ${err.message}`;
+          return null;
+        } finally {
+          if (activeRequestController === controller) {
+            activeRequestController = null;
+          }
+          if (lockInput) {
+            requestInProgress = false;
+            input.disabled = false;
+            sendButton.disabled = false;
+            micButton.disabled = false;
+            input.focus();
+          }
+          messages.scrollTop = messages.scrollHeight;
+        }
+      }
+
+      function cleanDialogue(answer) {
+        return answer
+          .replace(/\([^)]*\)/g, "")
+          .replace(/\*[^*]*\*/g, "")
+          .replace(/^\s*(?:mother|father|parent|character|assistant)\s*:\s*/i, "")
+          .trim()
+          .replace(/^["“”]+|["“”]+$/g, "");
+      }
+
+      /*
+       * Add a message to the chat. Returns the created element so
+       * callers can update it later (used for the "..." placeholder).
+       */
+      function addMessage(text, type) {
+        const message = document.createElement("div");
+
+        message.className = `message ${type}`;
+
+        message.innerHTML = `<div class="bubble">${escapeHtml(text)}</div>`;
+
+        messages.appendChild(message);
+
+        messages.scrollTop = messages.scrollHeight;
+
+        return message;
+      }
+
+      function escapeHtml(text) {
+        const div = document.createElement("div");
+
+        div.textContent = text;
+
+        return div.innerHTML;
+      }
+
+      /*
+       * Speech-to-text: record with the mic, then send the whole recording
+       * once to /transcribe (local Whisper, see backend/stt.py). The text goes
+       * into the textbox so the patient can check or edit it before sending.
+       */
+      const micButton = document.getElementById("micButton");
+      const micIcon = document.getElementById("micIcon");
+
+      let mediaRecorder = null;
+      let audioChunks = [];
+      let isRecording = false;
+
+      micButton.addEventListener("click", async () => {
+        if (requestInProgress) return;
+        if (!isRecording) {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+              audio: true,
+            });
+            mediaRecorder = new MediaRecorder(stream);
+            audioChunks = [];
+
+            mediaRecorder.ondataavailable = (event) => {
+              audioChunks.push(event.data);
+            };
+
+            mediaRecorder.onstop = async () => {
+              const audioBlob = new Blob(audioChunks, { type: "audio/webm" });
+              stream.getTracks().forEach((track) => track.stop());
+
+              micIcon.textContent = "⏳";
+              micButton.disabled = true;
+
+              const formData = new FormData();
+              formData.append("audio", audioBlob, "recording.webm");
+
+              try {
+                const response = await fetch("/transcribe", {
+                  method: "POST",
+                  body: formData,
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                  throw new Error(data.error || "Transcription failed");
+                }
+
+                // Fill the textbox so the user can review/edit before sending
+                input.value = data.text;
+                input.focus();
+              } catch (err) {
+                console.error(err);
+                alert(`Transcription error: ${err.message}`);
+              } finally {
+                micIcon.textContent = "🎤";
+                micButton.disabled = false;
+              }
+            };
+
+            mediaRecorder.start();
+            isRecording = true;
+            micIcon.textContent = "⏹️";
+          } catch (err) {
+            console.error(err);
+            alert("Microphone access denied or unavailable.");
+          }
+        } else {
+          mediaRecorder.stop();
+          isRecording = false;
+        }
+      });
+
+      // Let the patient speak first. With no real message to react to, a small
+      // local model tends to invent a scene or fall back to therapist language.
+      input.focus();
+    </script>
+  </body>
 </html>

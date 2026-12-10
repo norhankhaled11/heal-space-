@@ -1,0 +1,29 @@
+=====================================================
+LANDING PAGE FIELDS (fed into the model)
+=====================================================
+
+----- 1. BACKGROUND STORY -----
+The patient, 34, presents with a history of chronic childhood emotional neglect. Raised by a single mother who worked multiple jobs and was frequently emotionally unavailable; the patient recalls long stretches of being left alone after school from around age 7, with little affection or acknowledgment of their achievements growing up. The patient reports chronic feelings of unworthiness, difficulty trusting close relationships, and heightened anxiety around perceived abandonment.
+
+----- 2. PERSON TO PLAY -----
+The patient's mother — worked multiple jobs, frequently emotionally unavailable, left the patient alone after school from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the patient's needs and achievements.
+
+----- 3. DIAGNOSIS -----
+Complex Post-Traumatic Stress Disorder (C-PTSD) with an anxious-preoccupied attachment style, secondary to chronic childhood emotional neglect.
+
+
+=====================================================
+CHAT MESSAGES (send one at a time, in this order)
+=====================================================
+
+----- MESSAGE 1 -----
+Why were you never there when I needed you the most?
+
+----- MESSAGE 2 -----
+I never heard you say you were proud of me. Not once.
+
+----- MESSAGE 3 -----
+Do you know how lonely that felt?
+
+----- MESSAGE 4 -----
+What do you want to say to me now?

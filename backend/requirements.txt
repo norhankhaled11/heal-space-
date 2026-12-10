@@ -6,3 +6,10 @@ sentence-transformers
 chatterbox-tts # TTS model downloads from Hugging Face on first use
 torchaudio # TTS dependency
 faster-whisper # STT
+av<19 # faster-whisper passes metadata_errors, which PyAV 19 removed
+deepeval==2.9.3 # rubric evaluation (eval/rubric_eval.py); newer versions need other click/sentry versions
+ollama # DeepEval's Ollama judge model
+# Warmth evaluation (eval/score_sessions.py). Install separately with:
+#   pip install detoxify --no-deps
+# so it can't change the exact versions chatterbox-tts pins (e.g. transformers==5.2.0).
+detoxify

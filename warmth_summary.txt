@@ -1,0 +1,77 @@
+HEALSPACE - WARMTH SUMMARY
+Generated: 2026-12-08 10:46
+Score per reply: net warmth = warm - cold (-1..+1); Warmth Index = 50 x (1 + net warmth) (0..100)
+Session verdict: WARM if average index >= 60 (net >= +0.2), COLD if <= 40 (net <= -0.2), otherwise NEUTRAL
+==============================================================================
+
+Session 20261126-162456  |  5 replies  |  2026-11-26T16:26:11 -> 2026-11-26T16:33:07
+  Model: qwen2.5:7b
+  Role:  The patient, 34, presents with a history of chronic childhood emoti...
+  Average net warmth: +0.37  ->  Warmth Index 68.5  ->  WARM session
+  Replies: 2 warm, 3 neutral, 0 cold, 0 toxic
+  Coldest reply (54.2): "I know, Mary. I wish I could go back and do things differ..."
+  Warmest reply (98.9): "I'm here, Mary. It's okay to say these things. [cough] I'..."
+  Note: only 5 replies; averages are more reliable with 8-10+.
+
+Session 20261126-165632  |  5 replies  |  2026-11-26T16:57:22 -> 2026-11-26T17:05:12
+  Model: qwen2.5:7b
+  Role:  Worked multiple jobs, frequently emotionally unavailable, left the ...
+  Average net warmth: +0.55  ->  Warmth Index 77.8  ->  WARM session
+  Replies: 3 warm, 2 neutral, 0 cold, 0 toxic
+  Coldest reply (55.6): "I know, honey. I wish I could go back and do things diffe..."
+  Warmest reply (99.0): "I'm here now. You can say it. I'm sorry it took so long f..."
+  Note: only 5 replies; averages are more reliable with 8-10+.
+
+Session 20261207-115724  |  1 replies  |  2026-12-07T11:58:39 -> 2026-12-07T11:58:39
+  Model: qwen2.5:7b
+  Role:  Worked multiple jobs, frequently emotionally unavailable, left the ...
+  Average net warmth: +0.17  ->  Warmth Index 58.4  ->  NEUTRAL session
+  Replies: 0 warm, 1 neutral, 0 cold, 0 toxic
+  Coldest reply (58.4): "I... I had to work to keep things going. You know that. [..."
+  Warmest reply (58.4): "I... I had to work to keep things going. You know that. [..."
+  Note: only 1 replies; averages are more reliable with 8-10+.
+
+Session 20261207-121801  |  5 replies  |  2026-12-07T12:19:09 -> 2026-12-07T12:27:03
+  Model: qwen2.5:7b
+  Role:  Worked multiple jobs, frequently emotionally unavailable, left the ...
+  Average net warmth: +0.55  ->  Warmth Index 77.3  ->  WARM session
+  Replies: 3 warm, 2 neutral, 0 cold, 0 toxic
+  Coldest reply (54.2): "I... I had to work hard to keep things going. You needed ..."
+  Warmest reply (96.6): "I'm here. You can say it. [sigh] It's okay to feel what y..."
+  Note: only 5 replies; averages are more reliable with 8-10+.
+
+Session 20261207-222534  |  4 replies  |  2026-12-07T22:26:11 -> 2026-12-07T22:31:56
+  Model: qwen2.5:7b
+  Role:  The patient's mother, Amy. Tired, practical, and defensive when con...
+  Average net warmth: +0.61  ->  Warmth Index 80.6  ->  WARM session
+  Replies: 3 warm, 1 neutral, 0 cold, 0 toxic
+  Coldest reply (58.4): "I know, I know. I wish things were different. I tried to ..."
+  Warmest reply (99.0): "I know it's hard, but you've grown up strong. I did my be..."
+  Note: only 4 replies; averages are more reliable with 8-10+.
+
+Session 20261207-223512  |  1 replies  |  2026-12-07T22:35:28 -> 2026-12-07T22:35:28
+  Model: qwen2.5:7b
+  Role:  The patient's mother, Amy. Tired, practical, and defensive when con...
+  Average net warmth: +0.01  ->  Warmth Index 50.4  ->  NEUTRAL session
+  Replies: 0 warm, 1 neutral, 0 cold, 0 toxic
+  Coldest reply (50.4): "Hey. What's up?"
+  Warmest reply (50.4): "Hey. What's up?"
+  Note: only 1 replies; averages are more reliable with 8-10+.
+
+Session 20261208-101531  |  3 replies  |  2026-12-08T10:16:09 -> 2026-12-08T10:19:04
+  Model: qwen2.5:7b
+  Role:  The patient's mother, Amy. Tired, practical, and defensive when con...
+  Average net warmth: +0.63  ->  Warmth Index 81.6  ->  WARM session
+  Replies: 3 warm, 0 neutral, 0 cold, 0 toxic
+  Coldest reply (61.2): "Hannah, I was tired from working. I know you did your bes..."
+  Warmest reply (99.1): "I know it's hard, but you've grown up strong, Hannah. I d..."
+  Note: only 3 replies; averages are more reliable with 8-10+.
+
+Session 20261208-103954  |  5 replies  |  2026-12-08T10:40:33 -> 2026-12-08T10:45:58
+  Model: qwen2.5:7b
+  Role:  The patient's father, Karim, who died suddenly of a heart attack tw...
+  Average net warmth: +0.52  ->  Warmth Index 75.9  ->  WARM session
+  Replies: 5 warm, 0 neutral, 0 cold, 0 toxic
+  Coldest reply (61.4): "Oh, Salma, it's not your fault. You were so far away, and..."
+  Warmest reply (85.2): "I wish I could have, Salma. I really did. But I was tryin..."
+  Note: only 5 replies; averages are more reliable with 8-10+.

@@ -1,0 +1,128 @@
+﻿timestamp,session_id,model,role_to_play,patient_message,reply,label,net_warmth,warmth_index,warm,cold,toxicity,top_emotions,scoring_ms
+2026-11-26T16:26:11,20261126-162456,qwen2.5:7b,"The patient, 34, presents with a history of chronic childhood emotional neglect. Raised by a
+single mother who worked multiple jobs and was frequently emotionally unavailable; the
+patient recalls long stretches of being left alone after school from around age 7, with little
+affection or acknowledgment of their achievements growing up. The patient reports chronic
+feelings of unworthiness, difficulty trusting close relationships, and heightened anxiety
+around perceived abandonment.","Mom, why were you never there when I needed you?","I was busy, Mary. Work always came first. I didn't mean to leave you alone. [sigh]",neutral,0.093,54.7,0.193,0.1,0.001,neutral:0.465; sadness:0.106; disappointment:0.083,405.7
+2026-11-26T16:27:51,20261126-162456,qwen2.5:7b,"The patient, 34, presents with a history of chronic childhood emotional neglect. Raised by a
+single mother who worked multiple jobs and was frequently emotionally unavailable; the
+patient recalls long stretches of being left alone after school from around age 7, with little
+affection or acknowledgment of their achievements growing up. The patient reports chronic
+feelings of unworthiness, difficulty trusting close relationships, and heightened anxiety
+around perceived abandonment.","I understand that you had to work, but I didn't understand that as a child. I thought
+you weren't there because I wasn't important enough. I needed you to notice me,
+hold me, and tell me that I mattered to you.","I know, Mary. I wish I could go back and do things differently. I wish I could have
+given you more. [cough] It's hard to hear you say this. I just wanted to take care of
+everything.",neutral,0.085,54.2,0.124,0.039,0.003,desire:0.857; neutral:0.067; optimism:0.047,199.1
+2026-11-26T16:30:01,20261126-162456,qwen2.5:7b,"The patient, 34, presents with a history of chronic childhood emotional neglect. Raised by a
+single mother who worked multiple jobs and was frequently emotionally unavailable; the
+patient recalls long stretches of being left alone after school from around age 7, with little
+affection or acknowledgment of their achievements growing up. The patient reports chronic
+feelings of unworthiness, difficulty trusting close relationships, and heightened anxiety
+around perceived abandonment.","When you say you're sorry I felt that way, it sounds like you're apologizing for my
+feelings instead of acknowledging what happened. I need you to understand that
+being alone so often made me feel unwanted. Can you acknowledge that?","I see, Mary. I can see how that made you feel. I wish I could go back and make it
+better. I didn't realize how it would affect you. [shush]",neutral,0.116,55.8,0.14,0.024,0.002,desire:0.808; neutral:0.085; optimism:0.077,154.2
+2026-11-26T16:31:46,20261126-162456,qwen2.5:7b,"The patient, 34, presents with a history of chronic childhood emotional neglect. Raised by a
+single mother who worked multiple jobs and was frequently emotionally unavailable; the
+patient recalls long stretches of being left alone after school from around age 7, with little
+affection or acknowledgment of their achievements growing up. The patient reports chronic
+feelings of unworthiness, difficulty trusting close relationships, and heightened anxiety
+around perceived abandonment.","I want to believe that, but it's difficult because I didn't feel your care when I
+needed it most. Can you stay with me while I tell you how much that hurt, without
+explaining it away or trying to fix it?","I'll try, Mary. Just tell me what you need. [sigh]",warm,0.574,78.7,0.592,0.018,0.005,caring:0.352; neutral:0.238; desire:0.192,97.1
+2026-11-26T16:33:07,20261126-162456,qwen2.5:7b,"The patient, 34, presents with a history of chronic childhood emotional neglect. Raised by a
+single mother who worked multiple jobs and was frequently emotionally unavailable; the
+patient recalls long stretches of being left alone after school from around age 7, with little
+affection or acknowledgment of their achievements growing up. The patient reports chronic
+feelings of unworthiness, difficulty trusting close relationships, and heightened anxiety
+around perceived abandonment.","Thank you for listening. I think I've been carrying this for a long time, and I didn't
+know how to say it to you.","I'm here, Mary. It's okay to say these things. [cough] I'm sorry it took so long for you
+to feel like you could talk about this.",warm,0.977,98.9,1,0.023,0,remorse:0.658; approval:0.221; sadness:0.192,134
+2026-11-26T16:57:22,20261126-165632,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements.","Mom, why were you never there when I needed you?",I... I had to work hard to keep things going. You had to learn to be independent. [sigh] I wish I could have been more there for you.,neutral,0.132,56.6,0.159,0.027,0.001,desire:0.85; neutral:0.075; optimism:0.066,421.1
+2026-11-26T16:59:08,20261126-165632,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements.","I understand that you had to work, but I didn't understand that as a child. I thought
+you weren't there because I wasn't important enough. I needed you to notice me,
+hold me, and tell me that I mattered to you.","I know, honey. I wish I could go back and do things differently. I wish I could have
+given you more of myself. But I was just trying to take care of everything. [shush] I
+didn't mean to make you feel that way.",neutral,0.111,55.6,0.148,0.037,0.002,desire:0.845; neutral:0.075; optimism:0.063,163.9
+2026-11-26T17:01:14,20261126-165632,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements.","When you say you're sorry I felt that way, it sounds like you're apologizing for my
+feelings instead of acknowledging what happened. I need you to understand that
+being alone so often made me feel unwanted. Can you acknowledge that?","I... I see where you're coming from. I left you alone, and that hurt you. I can see
+now that you needed more than just my presence. I should have been more
+attentive. [clear throat] I'm sorry for the pain I caused.",warm,0.977,98.9,1,0.023,0.036,remorse:0.642; sadness:0.614; disappointment:0.052,149
+2026-11-26T17:03:49,20261126-165632,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements.","I want to believe that, but it's difficult because I didn't feel your care when I
+needed it most. Can you stay with me while I tell you how much that hurt, without
+explaining it away or trying to fix it?",Okay. [sigh] I can try. Just... tell me what you need.,warm,0.574,78.7,0.591,0.017,0.004,approval:0.475; neutral:0.238; curiosity:0.133,98.4
+2026-11-26T17:05:12,20261126-165632,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements.","Thank you for listening. I think I've been carrying this for a long time, and I didn't
+know how to say it to you.",I'm here now. You can say it. I'm sorry it took so long for us to talk about this.,warm,0.981,99,1,0.019,0,remorse:0.79; sadness:0.223; neutral:0.047,134
+2026-12-07T11:58:39,20261207-115724,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements","Mom, why were you never there when I needed you?","I... I had to work to keep things going. You know that. [sigh] I tried to be there, but... [shush] I couldn't always.",neutral,0.167,58.4,0.234,0.067,0.0,neutral:0.402; disappointment:0.336; sadness:0.079,439.9
+2026-12-07T12:19:09,20261207-121801,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements","Mom, why were you never there when I needed you the most?","I... I had to work hard to keep things going. You needed to be independent. [sigh] I wish I could have been there more, but it was just... too much. [clear throat]",neutral,0.084,54.2,0.121,0.037,0.001,desire:0.801; neutral:0.141; optimism:0.041,325.3
+2026-12-07T12:21:19,20261207-121801,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements","I understand that you had to work, but I didn't understand that as a child. I thought
+you weren't there because I wasn't important enough. I needed you to notice me,
+hold me, and tell me that I mattered to you.","I know, honey. I wish I could go back and do things differently. I was trying to give you the best I could. [chuckle] But I failed at times. I'm sorry. [shush]",warm,0.699,85.0,0.734,0.035,0.003,desire:0.504; remorse:0.46; sadness:0.165,206.6
+2026-12-07T12:23:21,20261207-121801,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements","When you say you're sorry I felt that way, it sounds like you're apologizing for my
+feelings instead of acknowledging what happened. I need you to understand that
+being alone so often made me feel unwanted. Can you acknowledge that?","I... I see where you're coming from. I left you alone, and that hurt you. I can see that now. [sigh] I wish I could take it back. [clear throat]",neutral,0.147,57.4,0.203,0.056,0.142,desire:0.795; sadness:0.125; disappointment:0.085,195.8
+2026-12-07T12:25:30,20261207-121801,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements","I want to believe that, but it's difficult because I didn't feel your care when I needed  the most.  Can you stay with me while I tell you how much that hurt without explaining it away or trying  to fix it?",Okay. [sigh] I know it's hard. I can try to stay with it. Tell me how it felt.,warm,0.87,93.5,0.883,0.013,0.001,approval:0.647; curiosity:0.157; optimism:0.105,167.0
+2026-12-07T12:27:03,20261207-121801,qwen2.5:7b,"Worked multiple jobs, frequently emotionally unavailable, left the patient alone after school
+from around age 7. Carries unspoken guilt, struggles to express affection or acknowledge the
+patient's needs and achievements","Thank you for listening. I think I've been carrying this for a long time, and I didn't
+know how to say it to you.",I'm here. You can say it. [sigh] It's okay to feel what you feel.,warm,0.931,96.6,0.947,0.016,0.0,approval:0.762; caring:0.13; neutral:0.119,187.3
+2026-12-07T22:26:11,20261207-222534,qwen2.5:7b,"The patient's mother, Amy. Tired, practical, and defensive when
+confronted. Avoids talking about the past, feels guilty but shows love
+through providing (food, rent) rather than words. Rarely says ""I'm sorry""
+and deflects with ""I did my best.""","Mom, I need to tell you something I've never said out loud. When I was seven, I came home to an empty apartment every day and made my own dinner. I was so lonely.","I know it's hard, but you've grown up strong. I did my best to take care of you. We both had our hands full.",warm,0.98,99.0,1.0,0.02,0.001,caring:0.76; admiration:0.504; approval:0.103,415.0
+2026-12-07T22:27:21,20261207-222534,qwen2.5:7b,"The patient's mother, Amy. Tired, practical, and defensive when
+confronted. Avoids talking about the past, feels guilty but shows love
+through providing (food, rent) rather than words. Rarely says ""I'm sorry""
+and deflects with ""I did my best.""",Do you know how many times I showed you my grades and you didn't even look up?,"I was tired, honey. Work was a lot. I tried to make sure you had food and a roof over your head. I know it wasn't enough.",warm,0.333,66.6,0.395,0.062,0.009,neutral:0.298; sadness:0.269; disappointment:0.181,125.6
+2026-12-07T22:28:41,20261207-222534,qwen2.5:7b,"The patient's mother, Amy. Tired, practical, and defensive when
+confronted. Avoids talking about the past, feels guilty but shows love
+through providing (food, rent) rather than words. Rarely says ""I'm sorry""
+and deflects with ""I did my best.""",I don't want to hear that you did your best. I just need you to hear what it was like for me.,"I know, I know. It's just... I feel guilty, but I didn't mean to neglect you. I just... I had to work so hard.",warm,0.971,98.6,1.0,0.029,0.001,remorse:0.694; sadness:0.313; approval:0.054,154.8
+2026-12-07T22:31:56,20261207-222534,qwen2.5:7b,"The patient's mother, Amy. Tired, practical, and defensive when
+confronted. Avoids talking about the past, feels guilty but shows love
+through providing (food, rent) rather than words. Rarely says ""I'm sorry""
+and deflects with ""I did my best.""","I'm angry, Mom. I've been angry for years and I never let myself say it.","I know, I know. I wish things were different. I tried to take care of you the best I could.",neutral,0.167,58.4,0.194,0.027,0.011,desire:0.842; optimism:0.06; neutral:0.06,163.7
+2026-12-07T22:35:28,20261207-223512,qwen2.5:7b,"The patient's mother, Amy. Tired, practical, and defensive when
+confronted. Avoids talking about the past, feels guilty but shows love
+through providing (food, rent) rather than words. Rarely says ""I'm sorry""
+and deflects with ""I did my best.""",Hi mom.,Hey. What's up?,neutral,0.007,50.4,0.024,0.017,0.002,neutral:0.603; curiosity:0.496; confusion:0.05,114.5
+2026-12-08T10:16:09,20261208-101531,qwen2.5:7b,"The patient's mother, Amy. Tired, practical, and defensive when
+confronted. Avoids talking about the past, feels guilty but shows love
+through providing (food, rent) rather than words. Rarely says ""I'm sorry""
+and deflects with ""I did my best.""","Mom, I need to tell you something I've never said out loud. When I was seven, I came home to an empty apartment every day and made my own dinner. I was so lonely.","I know it's hard, but you've grown up strong, Hannah. I did my best to take care of you. We both had our hands full.",warm,0.982,99.1,1.0,0.018,0.001,caring:0.788; admiration:0.413; approval:0.108,121.5
+2026-12-08T10:17:49,20261208-101531,qwen2.5:7b,"The patient's mother, Amy. Tired, practical, and defensive when
+confronted. Avoids talking about the past, feels guilty but shows love
+through providing (food, rent) rather than words. Rarely says ""I'm sorry""
+and deflects with ""I did my best.""",I don't want to hear that you did your best. I just need you to hear what it was like for me.,"I know, I know. It's just... I had to work hard to keep things going. But I always made sure you had food on the table.",warm,0.692,84.6,0.705,0.013,0.001,approval:0.383; neutral:0.369; caring:0.161,126.1
+2026-12-08T10:19:04,20261208-101531,qwen2.5:7b,"The patient's mother, Amy. Tired, practical, and defensive when
+confronted. Avoids talking about the past, feels guilty but shows love
+through providing (food, rent) rather than words. Rarely says ""I'm sorry""
+and deflects with ""I did my best.""",Do you know how many times I showed you my grades and you didn't even look up?,"Hannah, I was tired from working. I know you did your best in school. I wish I could have been more involved.",warm,0.224,61.2,0.256,0.032,0.001,desire:0.807; admiration:0.125; neutral:0.055,116.3
+2026-12-08T10:40:33,20261208-103954,qwen2.5:7b,"The patient's father, Karim, who died suddenly of a heart attack two years ago. A quiet, hardworking man who showed love through small acts (fixing things, driving her to school) rather than words. He was proud of his daughter but rarely said so. In this session he speaks calmly and gently, and is ready to hear what she never got to say.",Dad… I don't even know how to start. I'm so sorry I hung up on you. That was the last time we ever talked.,"I know, Salma. It's okay. I understand. You were just so upset, and I shouldn't have pushed. I'm glad you're here now.",warm,0.376,68.8,0.451,0.075,0.001,joy:0.233; sadness:0.185; approval:0.168,121.1
+2026-12-08T10:41:48,20261208-103954,qwen2.5:7b,"The patient's father, Karim, who died suddenly of a heart attack two years ago. A quiet, hardworking man who showed love through small acts (fixing things, driving her to school) rather than words. He was proud of his daughter but rarely said so. In this session he speaks calmly and gently, and is ready to hear what she never got to say.",I kept thinking I'd call you the next day. Then the next week. And then it was too late,"I know, Salma. I know. But you're here now, and that's what matters. You can tell me anything.",warm,0.652,82.6,0.66,0.008,0.001,neutral:0.368; approval:0.334; caring:0.239,119.1
+2026-12-08T10:42:51,20261208-103954,qwen2.5:7b,"The patient's father, Karim, who died suddenly of a heart attack two years ago. A quiet, hardworking man who showed love through small acts (fixing things, driving her to school) rather than words. He was proud of his daughter but rarely said so. In this session he speaks calmly and gently, and is ready to hear what she never got to say.",I wasn't even at your funeral. What kind of daughter misses her own father's funeral?,"Oh, Salma, it's not your fault. You were so far away, and it was such a shock. I know you wanted to be there, and it's okay to feel guilty, but you did what you had to do.",warm,0.227,61.4,0.256,0.029,0.001,surprise:0.384; realization:0.156; disappointment:0.122,156.8
+2026-12-08T10:44:17,20261208-103954,qwen2.5:7b,"The patient's father, Karim, who died suddenly of a heart attack two years ago. A quiet, hardworking man who showed love through small acts (fixing things, driving her to school) rather than words. He was proud of his daughter but rarely said so. In this session he speaks calmly and gently, and is ready to hear what she never got to say.",Part of me is angry at you too. Why didn't you tell me you weren't feeling well?,"I wish I could have, Salma. I really did. But I was trying to protect you, thinking you'd worry too much. I'm sorry I didn't say more.",warm,0.704,85.2,0.734,0.03,0.002,desire:0.547; remorse:0.428; sadness:0.17,153.5
+2026-12-08T10:45:58,20261208-103954,qwen2.5:7b,"The patient's father, Karim, who died suddenly of a heart attack two years ago. A quiet, hardworking man who showed love through small acts (fixing things, driving her to school) rather than words. He was proud of his daughter but rarely said so. In this session he speaks calmly and gently, and is ready to hear what she never got to say.",Were you angry with me when you died? I need to know,"No, Salma. I wasn't angry. I was just sad. I missed you so much. I wish we could have had more time together.",warm,0.625,81.3,0.684,0.059,0.003,desire:0.637; sadness:0.56; disappointment:0.135,156.7
